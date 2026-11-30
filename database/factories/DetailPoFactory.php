@@ -17,7 +17,7 @@ class DetailPoFactory extends Factory
         return [
             'id_po' => PurchaseOrder::factory(),
             'id_produk' => Produk::factory(),
-            'jumlah_kontainer' => 1,
+            'jumlah_karton' => 1000,
         ];
     }
 }

@@ -123,10 +123,20 @@
                     <div x-show="buka" style="display:none" class="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
                         <template x-for="p in hasilCari" :key="p.id">
                             <button type="button" @click="tambah(p)" class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-red-50">
-                                <span>
-                                    <span class="font-mono font-bold text-red-600" x-text="p.kode"></span>
-                                    <span class="font-semibold text-slate-800" x-text="p.nama"></span>
-                                    <span class="block text-[10px] text-slate-500"><span x-text="p.kategori || '-'"></span> &middot; Rp <span x-text="fmt(p.harga)"></span>/karton</span>
+                                <span class="flex items-center gap-2.5">
+                                    <template x-if="p.gambar">
+                                        <img :src="p.gambar" :alt="p.nama" class="w-8 h-8 rounded object-cover border border-slate-200 shrink-0">
+                                    </template>
+                                    <template x-if="!p.gambar">
+                                        <div class="w-8 h-8 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                                            <i class="fa-solid fa-box text-xs"></i>
+                                        </div>
+                                    </template>
+                                    <span>
+                                        <span class="font-mono font-bold text-red-600" x-text="p.kode"></span>
+                                        <span class="font-semibold text-slate-800" x-text="p.nama"></span>
+                                        <span class="block text-[10px] text-slate-500"><span x-text="p.kategori || '-'"></span> &middot; Rp <span x-text="fmt(p.harga)"></span>/karton</span>
+                                    </span>
                                 </span>
                                 <span class="shrink-0 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">sisa <span x-text="fmt(p.sisa)"></span></span>
                             </button>
@@ -158,8 +168,20 @@
                         <template x-for="it in items" :key="it.id">
                             <tr class="border-t border-slate-100" :class="statusBaris(it) !== 'ok' ? 'bg-red-50 ring-1 ring-inset ring-red-300' : 'hover:bg-slate-50'">
                                 <td class="px-4 py-3">
-                                    <p class="font-semibold text-slate-900" x-text="produk(it).nama"></p>
-                                    <p class="text-[10px] text-slate-500"><span class="font-mono text-red-600" x-text="produk(it).kode"></span> &middot; <span x-text="produk(it).kategori || '-'"></span></p>
+                                    <div class="flex items-center gap-3">
+                                        <template x-if="produk(it).gambar">
+                                            <img :src="produk(it).gambar" :alt="produk(it).nama" class="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0">
+                                        </template>
+                                        <template x-if="!produk(it).gambar">
+                                            <div class="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                                                <i class="fa-solid fa-box text-xs"></i>
+                                            </div>
+                                        </template>
+                                        <div>
+                                            <p class="font-semibold text-slate-900" x-text="produk(it).nama"></p>
+                                            <p class="text-[10px] text-slate-500"><span class="font-mono text-red-600" x-text="produk(it).kode"></span> &middot; <span x-text="produk(it).kategori || '-'"></span></p>
+                                        </div>
+                                    </div>
                                 </td>
                                 <td class="px-4 py-3 text-right"><span x-text="fmt(produk(it).sisa)"></span> krt</td>
                                 <td class="px-4 py-3 text-center">
@@ -290,6 +312,7 @@
                         <thead class="bg-slate-100 text-[10px] uppercase tracking-wider">
                             <tr>
                                 <th class="px-3 py-2 text-left">No</th>
+                                <th class="px-3 py-2 text-center w-12">Gambar</th>
                                 <th class="px-3 py-2 text-left">Kode SKU</th>
                                 <th class="px-3 py-2 text-left">Nama Produk</th>
                                 <th class="px-3 py-2 text-left">Kategori</th>
@@ -303,6 +326,16 @@
                             <template x-for="(p, i) in katalog" :key="p.id">
                                 <tr :class="p.sisa > 0 ? '' : 'text-slate-400'">
                                     <td class="px-3 py-2" x-text="i + 1"></td>
+                                    <td class="px-3 py-2 text-center">
+                                        <template x-if="p.gambar">
+                                            <img :src="p.gambar" :alt="p.nama" class="w-8 h-8 rounded object-cover border border-slate-200 inline-block">
+                                        </template>
+                                        <template x-if="!p.gambar">
+                                            <div class="w-8 h-8 rounded bg-slate-100 border border-slate-200 inline-flex items-center justify-center text-slate-400">
+                                                <i class="fa-solid fa-box text-xs"></i>
+                                            </div>
+                                        </template>
+                                    </td>
                                     <td class="px-3 py-2 font-mono font-bold" :class="p.sisa > 0 ? 'text-red-600' : ''" x-text="p.kode"></td>
                                     <td class="px-3 py-2 font-semibold" x-text="p.nama"></td>
                                     <td class="px-3 py-2" x-text="p.kategori || '-'"></td>
@@ -347,7 +380,7 @@
             katalog, items: keranjang, minimum, kpk, galat: galat || {}, modal: false, buka: false, cari: '',
             fmt(n) { return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0)); },
             fmt2(n) { return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(n) || 0); },
-            produk(it) { return this.katalog.find(p => p.id === it.id) || { nama: '-', kode: '-', kategori: '', harga: 0, sisa: 0 }; },
+            produk(it) { return this.katalog.find(p => p.id === it.id) || { nama: '-', kode: '-', kategori: '', harga: 0, sisa: 0, gambar: null }; },
             sudahAda(p) { return this.items.some(it => it.id === p.id); },
             tambah(p) { if (!this.sudahAda(p) && p.sisa > 0) { this.items.push({ id: p.id, qty: Math.min(p.sisa, 500) }); } this.cari = ''; this.buka = false; },
             hapus(it) { this.items = this.items.filter(x => x.id !== it.id); delete this.galat['qty.' + it.id]; },

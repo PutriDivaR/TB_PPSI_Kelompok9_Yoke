@@ -52,18 +52,28 @@ class PurchaseOrderController extends Controller
             'id_forecast' => ['required', 'integer', 'exists:forecast,id_forecast'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id_produk' => ['required', 'integer', 'distinct', 'exists:produk,id_produk'],
-            'items.*.jumlah_kontainer' => ['required', 'integer', 'min:1', 'max:999999'],
+            'items.*.jumlah_karton' => ['required_without:items.*.jumlah_kontainer', 'nullable', 'integer', 'min:1', 'max:999999'],
+            'items.*.jumlah_kontainer' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999999'],
             'submit' => ['sometimes', 'boolean'],
         ]);
         $user = $request->user();
         $kirim = (bool) ($values['submit'] ?? false);
-        if ($kirim && collect($values['items'])->sum('jumlah_kontainer') < EpoService::MINIMUM_ORDER_KARTON) {
+        $items = collect($values['items'])->map(function ($it) {
+            $qty = (int) ($it['jumlah_karton'] ?? $it['jumlah_kontainer'] ?? 0);
+
+            return [
+                'id_produk' => (int) $it['id_produk'],
+                'jumlah_karton' => $qty,
+                'jumlah_kontainer' => $qty,
+            ];
+        });
+        if ($kirim && $items->sum('jumlah_karton') < EpoService::MINIMUM_ORDER_KARTON) {
             throw ValidationException::withMessages([
                 'items' => ['Minimum order '.number_format(EpoService::MINIMUM_ORDER_KARTON, 0, ',', '.').' karton.'],
             ]);
         }
 
-        $order = DB::transaction(function () use ($values, $user, $kirim) {
+        $order = DB::transaction(function () use ($values, $items, $user, $kirim) {
             $forecast = Forecast::query()->whereKey($values['id_forecast'])->lockForUpdate()
                 ->with('detailForecastRecords')->firstOrFail();
             abort_unless((int) $forecast->id_distributor === (int) $user->id_distributor && $user->distributor?->status_aktif,
@@ -79,12 +89,12 @@ class PurchaseOrderController extends Controller
             $terpakai = DetailPo::query()->whereHas('po', fn ($query) => $query
                 ->where('id_forecast', $forecast->id_forecast)
                 ->whereIn('status', ['Diajukan', 'Diproses', 'Disetujui']))
-                ->get()->groupBy('id_produk')->map(fn ($lines) => (int) $lines->sum('jumlah_kontainer'));
-            foreach ($values['items'] as $item) {
+                ->get()->groupBy('id_produk')->map(fn ($lines) => (int) $lines->sum('jumlah_karton'));
+            foreach ($items as $item) {
                 $forecastItem = $forecastItems->get($item['id_produk']);
                 abort_unless($forecastItem, 422, 'Produk PO harus tercantum dalam forecast.');
                 $sisa = max(0, (int) $forecastItem->jumlah_disetujui - (int) ($terpakai[$item['id_produk']] ?? 0));
-                if ($item['jumlah_kontainer'] > $sisa) {
+                if ($item['jumlah_karton'] > $sisa) {
                     throw ValidationException::withMessages(['items' => ['Jumlah PO tidak boleh melebihi sisa kuota produk yang disetujui.']]);
                 }
             }
@@ -104,11 +114,11 @@ class PurchaseOrderController extends Controller
                 'status' => $kirim ? 'Diajukan' : 'Draft',
             ])->save();
             DetailPo::query()->where('id_po', $order->id_po)->delete();
-            foreach ($values['items'] as $item) {
+            foreach ($items as $item) {
                 DetailPo::query()->create([
                     'id_po' => $order->id_po,
                     'id_produk' => $item['id_produk'],
-                    'jumlah_kontainer' => $item['jumlah_kontainer'],
+                    'jumlah_karton' => $item['jumlah_karton'],
                 ]);
             }
 
@@ -148,13 +158,13 @@ class PurchaseOrderController extends Controller
                 ->where('id_forecast', $forecast->id_forecast)
                 ->where('id_po', '!=', $order->id_po)
                 ->whereIn('status', ['Diajukan', 'Diproses', 'Disetujui']))
-                ->get()->groupBy('id_produk')->map(fn ($lines) => (int) $lines->sum('jumlah_kontainer'));
-            if ($order->detailPoRecordsAsPo->sum('jumlah_kontainer') < EpoService::MINIMUM_ORDER_KARTON) {
+                ->get()->groupBy('id_produk')->map(fn ($lines) => (int) $lines->sum('jumlah_karton'));
+            if ($order->detailPoRecordsAsPo->sum('jumlah_karton') < EpoService::MINIMUM_ORDER_KARTON) {
                 throw ValidationException::withMessages(['items' => ['Total PO belum memenuhi minimum order.']]);
             }
             foreach ($order->detailPoRecordsAsPo as $line) {
                 $sisa = max(0, (int) $approvedQuantities->get($line->id_produk, 0) - (int) ($terpakai[$line->id_produk] ?? 0));
-                if ($line->jumlah_kontainer > $sisa) {
+                if ($line->jumlah_karton > $sisa) {
                     throw ValidationException::withMessages(['items' => ['Jumlah PO melebihi sisa kuota forecast yang disetujui.']]);
                 }
             }

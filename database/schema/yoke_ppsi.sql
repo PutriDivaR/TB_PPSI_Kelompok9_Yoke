@@ -26,6 +26,7 @@ CREATE TABLE `produk` (
   `harga` DECIMAL(15,2) NOT NULL,
   `karton_per_kontainer` INT NOT NULL,
   `kategori` VARCHAR(40) NULL,
+  `gambar_produk` VARCHAR(255) NULL,
   PRIMARY KEY (`id_produk`),
   CONSTRAINT `uq_produk_kode_sku` UNIQUE (`kode_sku`),
   CONSTRAINT `ck_produk_1` CHECK (harga >= 0),
@@ -128,13 +129,13 @@ CREATE TABLE `detail_forecast` (
   `id_detail_forecast` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `id_forecast` BIGINT UNSIGNED NOT NULL,
   `id_produk` BIGINT UNSIGNED NOT NULL,
-  `jumlah_kontainer` INT NOT NULL,
+  `jumlah_karton` INT NOT NULL,
   `jumlah_disetujui` INT NULL,
   PRIMARY KEY (`id_detail_forecast`),
   CONSTRAINT `uq_detail_forecast_kombinasi` UNIQUE (`id_forecast`, `id_produk`),
   CONSTRAINT `fk_detail_forecast_id_forecast` FOREIGN KEY (`id_forecast`) REFERENCES `forecast` (`id_forecast`) ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT `fk_detail_forecast_id_produk` FOREIGN KEY (`id_produk`) REFERENCES `produk` (`id_produk`) ON UPDATE RESTRICT ON DELETE RESTRICT,
-  CONSTRAINT `ck_detail_forecast_1` CHECK (jumlah_kontainer > 0),
+  CONSTRAINT `ck_detail_forecast_1` CHECK (jumlah_karton > 0),
   CONSTRAINT `ck_detail_forecast_2` CHECK (jumlah_disetujui >= 0)
 ) ENGINE=InnoDB;
 
@@ -157,12 +158,12 @@ CREATE TABLE `detail_po` (
   `id_detail_po` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `id_po` BIGINT UNSIGNED NOT NULL,
   `id_produk` BIGINT UNSIGNED NOT NULL,
-  `jumlah_kontainer` INT NOT NULL,
+  `jumlah_karton` INT NOT NULL,
   PRIMARY KEY (`id_detail_po`),
   CONSTRAINT `uq_detail_po_kombinasi` UNIQUE (`id_po`, `id_produk`),
   CONSTRAINT `fk_detail_po_id_po` FOREIGN KEY (`id_po`) REFERENCES `purchase_order` (`id_po`) ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT `fk_detail_po_id_produk` FOREIGN KEY (`id_produk`) REFERENCES `produk` (`id_produk`) ON UPDATE RESTRICT ON DELETE RESTRICT,
-  CONSTRAINT `ck_detail_po_1` CHECK (jumlah_kontainer > 0)
+  CONSTRAINT `ck_detail_po_1` CHECK (jumlah_karton > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE `pengiriman` (

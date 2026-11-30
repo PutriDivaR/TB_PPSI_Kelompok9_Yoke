@@ -362,6 +362,57 @@ class AdminPortalController extends Controller
             ->with('success', "Distributor baru '{$distributor->nama}' berhasil didaftarkan.");
     }
 
+    public function updateDistributor(Request $request, Distributor $distributor)
+    {
+        $nilai = $request->validate([
+            'nama' => ['required', 'string', 'max:150'],
+            'kontak' => ['required', 'string', 'max:60'],
+            'telepon' => ['nullable', 'string', 'max:60'],
+            'wilayah' => ['required', 'string', Rule::in(['Sumbar', 'Riau', 'Sumatera Barat'])],
+            'alamat_gudang' => ['nullable', 'string'],
+            'nomor_mou' => ['nullable', 'string', 'max:60'],
+            'status_aktif' => ['nullable', 'in:0,1,true,false'],
+        ], [
+            'nama.required' => 'Nama perusahaan distributor wajib diisi.',
+            'kontak.required' => 'Nama kontak resmi wajib diisi.',
+            'wilayah.required' => 'Cakupan wilayah wajib dipilih.',
+            'wilayah.in' => 'Pilih cakupan wilayah yang tersedia.',
+        ]);
+
+        $namaWilayah = match (strtolower(trim($nilai['wilayah']))) {
+            'sumbar', 'sumatera barat' => 'Sumatera Barat',
+            'riau' => 'Riau',
+            default => $nilai['wilayah'],
+        };
+
+        $telepon = trim((string) ($nilai['telepon'] ?? ''));
+        $kontakUtama = trim((string) $nilai['kontak']);
+        $kontakLengkap = ! empty($telepon) ? "{$kontakUtama} ({$telepon})" : $kontakUtama;
+        $kontakLengkap = mb_substr($kontakLengkap, 0, 60);
+
+        $statusAktif = $request->has('status_aktif')
+            ? filter_var($request->input('status_aktif'), FILTER_VALIDATE_BOOLEAN)
+            : $distributor->status_aktif;
+
+        DB::transaction(function () use ($distributor, $nilai, $namaWilayah, $kontakLengkap, $statusAktif) {
+            $wilayah = Wilayah::firstOrCreate(['nama_wilayah' => $namaWilayah]);
+
+            $distributor->update([
+                'nama' => $nilai['nama'],
+                'id_wilayah' => $wilayah->id_wilayah,
+                'kontak' => $kontakLengkap,
+                'alamat_gudang' => $nilai['alamat_gudang'] ?? $distributor->alamat_gudang,
+                'nomor_mou' => $nilai['nomor_mou'] ?? $distributor->nomor_mou,
+                'status_aktif' => $statusAktif,
+            ]);
+
+            $this->logAction('Master Distributor', 'Ubah');
+        });
+
+        return redirect()->route('admin.distributor')
+            ->with('success', "Data distributor '{$distributor->nama}' berhasil diperbarui.");
+    }
+
     public function deleteDistributor(Distributor $distributor)
     {
         if (
@@ -397,23 +448,38 @@ class AdminPortalController extends Controller
             'kode_sku' => ['required', 'string', 'max:60', 'unique:produk,kode_sku'],
             'nama_produk' => ['required', 'string', 'max:150'],
             'harga' => ['required', 'numeric', 'min:0'],
-            'karton_per_kontainer' => ['required', 'integer', 'min:1'],
             'kategori' => ['nullable', 'string', 'max:40'],
+            'gambar_produk' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
         ], [
             'kode_sku.required' => 'Kode SKU wajib diisi.',
             'kode_sku.unique' => 'Kode SKU sudah terdaftar.',
             'nama_produk.required' => 'Nama produk wajib diisi.',
             'harga.required' => 'Harga per karton wajib diisi.',
-            'karton_per_kontainer.required' => 'Isi karton per kontainer wajib diisi.',
+            'gambar_produk.image' => 'File gambar produk harus berupa gambar valid.',
+            'gambar_produk.mimes' => 'Format gambar yang didukung adalah JPEG, PNG, JPG, atau WEBP.',
+            'gambar_produk.max' => 'Ukuran file gambar maksimal 2 MB.',
         ]);
 
-        $produk = DB::transaction(function () use ($nilai) {
+        $pathGambar = null;
+        if ($request->hasFile('gambar_produk') && $request->file('gambar_produk')->isValid()) {
+            $file = $request->file('gambar_produk');
+            $fileName = 'sku_'.strtoupper(preg_replace('/[^A-Za-z0-9_-]/', '', $nilai['kode_sku'])).'_'.time().'.'.$file->getClientOriginalExtension();
+            $targetDir = public_path('uploads/produk');
+            if (! is_dir($targetDir)) {
+                mkdir($targetDir, 0755, true);
+            }
+            $file->move($targetDir, $fileName);
+            $pathGambar = 'uploads/produk/'.$fileName;
+        }
+
+        $produk = DB::transaction(function () use ($nilai, $pathGambar) {
             $produk = Produk::create([
                 'kode_sku' => strtoupper(trim($nilai['kode_sku'])),
                 'nama_produk' => $nilai['nama_produk'],
                 'harga' => $nilai['harga'],
-                'karton_per_kontainer' => $nilai['karton_per_kontainer'],
+                'karton_per_kontainer' => 2000,
                 'kategori' => $nilai['kategori'] ?? 'Minuman',
+                'gambar_produk' => $pathGambar,
             ]);
 
             $this->logAction('Master Produk (SKU)', 'Tambah');
@@ -441,10 +507,15 @@ class AdminPortalController extends Controller
         }
 
         $kode = $produk->kode_sku;
+        $gambarLama = $produk->gambar_produk;
         DB::transaction(function () use ($produk) {
             $produk->delete();
             $this->logAction('Master Produk (SKU)', 'Hapus');
         });
+
+        if ($gambarLama && file_exists(public_path($gambarLama))) {
+            @unlink(public_path($gambarLama));
+        }
 
         return redirect()->back()->with('success', "Produk SKU '{$kode}' berhasil dihapus.");
     }

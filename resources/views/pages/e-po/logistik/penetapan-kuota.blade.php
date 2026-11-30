@@ -118,7 +118,19 @@
                     <template x-for="r in rows" :key="r.id">
                         <tr class="border-t border-slate-100" :class="stat(r) !== 'ok' ? 'bg-red-50/60' : ''">
                             <td class="px-4 py-3 font-mono text-[11px] font-bold text-red-600" x-text="r.kode"></td>
-                            <td class="px-4 py-3 font-semibold" x-text="r.nama"></td>
+                            <td class="px-4 py-3">
+                                <div class="flex items-center gap-2.5">
+                                    <template x-if="r.gambar">
+                                        <img :src="r.gambar" :alt="r.nama" class="w-8 h-8 rounded object-cover border border-slate-200 shrink-0">
+                                    </template>
+                                    <template x-if="!r.gambar">
+                                        <div class="w-8 h-8 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                                            <i class="fa-solid fa-box text-xs"></i>
+                                        </div>
+                                    </template>
+                                    <span class="font-semibold text-slate-900" x-text="r.nama"></span>
+                                </div>
+                            </td>
                             <td class="px-4 py-3 text-right font-semibold" x-text="fmt(r.usulan)"></td>
                             <td class="px-4 py-3 text-center">
                                 <input type="number" min="0" :max="r.usulan" step="1" x-model.number="r.kuota" :name="`kuota[${r.id}]`" @if (! $editable) readonly @endif
