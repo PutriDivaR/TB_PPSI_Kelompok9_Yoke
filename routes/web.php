@@ -8,6 +8,7 @@ use App\Http\Controllers\Klaim\DistributorKlaimController;
 use App\Http\Controllers\Klaim\KlaimDokumenController;
 use App\Http\Controllers\Klaim\LogistikKlaimController;
 use App\Http\Controllers\Klaim\SamKlaimController;
+use App\Http\Controllers\Monitoring\MonitoringPengirimanController;
 use App\Http\Controllers\PelaporanController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -76,10 +77,18 @@ Route::middleware(['auth', 'active'])->group(function () {
         });
     });
 
-    Route::get('/monitoring', function () {
-        return view('pages.monitoring.index');
-    })->name('monitoring.index');
+    // ==================== MODUL MONITORING PENGIRIMAN (PJ: Riski) ====================
+    Route::prefix('monitoring')->name('monitoring.')->controller(MonitoringPengirimanController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/store', 'store')->name('store');
+        Route::get('/detail/{id}', 'detail')->name('detail');
+        Route::get('/update/{id}', 'updateStatus')->name('update');
+        Route::post('/milestone/{id}', 'storeMilestone')->name('milestone.store');
+        Route::get('/konfirmasi/{id}', 'konfirmasi')->name('konfirmasi');
+        Route::post('/konfirmasi/{id}', 'storeKonfirmasi')->name('konfirmasi.store');
+    });
 
+    // ==================== MODUL KLAIM & RETUR (PJ: Farhan) ====================
     Route::prefix('klaim')->name('klaim.')->group(function () {
         Route::controller(KlaimDokumenController::class)->group(function () {
             Route::get('/foto/{foto}', 'foto')->whereNumber('foto')->name('foto');
