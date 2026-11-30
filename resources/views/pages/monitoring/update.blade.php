@@ -41,6 +41,8 @@
 
         @php
             $maxUrutan = (int) $shipment->milestonePengirimanRecords()->max('urutan');
+            $nextUrutan = $maxUrutan + 1;
+            $nextStageName = $milestoneStages[$nextUrutan] ?? null;
         @endphp
 
         <div class="min-w-[700px] flex items-center justify-between relative mt-6 mb-2">
@@ -108,24 +110,87 @@
 
                 <!-- Langkah 2: Pilih Milestone Terbaru -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-2">
-                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-800 text-white text-[9px] mr-1.5">2</span>
-                        Pilih Milestone Terbaru
-                    </label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" x-data="{ selectedMilestone: 'Dalam Perjalanan' }">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="block text-xs font-bold text-slate-700">
+                            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-800 text-white text-[9px] mr-1.5">2</span>
+                            Pilih Milestone Terbaru
+                        </label>
+                        @if($nextStageName)
+                            <span class="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-2.5 py-0.5 rounded-full flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse"></span>
+                                Target Berikutnya: {{ $nextStageName }}
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" x-data="{ selectedMilestone: '{{ $nextStageName ?? '' }}' }">
                         @foreach($milestoneStages as $sNum => $sName)
-                        <label class="relative flex items-center p-3.5 rounded-xl border cursor-pointer transition hover:bg-slate-50"
-                               :class="selectedMilestone === '{{ $sName }}' ? 'border-red-500 bg-red-50/30 ring-2 ring-red-100' : 'border-slate-200'">
-                            <input type="radio" name="nama_tahap" value="{{ $sName }}" 
-                                   @click="selectedMilestone = '{{ $sName }}'"
-                                   {{ $loop->first ? 'checked' : '' }} class="text-red-600 focus:ring-red-500 mr-3">
-                            <div>
-                                <span class="font-bold text-xs text-slate-900 block">{{ $sName }}</span>
-                                <span class="text-[10px] text-slate-500 block mt-0.5">Tahap ke-{{ $sNum }} pengiriman</span>
+                        @php
+                            $isPassed = $sNum < $maxUrutan;
+                            $isCurrent = $sNum === $maxUrutan;
+                            $isNext = $sNum === $nextUrutan;
+                            $isLocked = $sNum > $nextUrutan;
+                            $isDisabled = $isPassed || $isCurrent || $isLocked;
+                        @endphp
+                        <label class="relative flex items-center p-3.5 rounded-xl border transition select-none
+                               {{ $isDisabled ? 'opacity-60 bg-slate-100/70 border-slate-200 cursor-not-allowed' : 'cursor-pointer hover:bg-slate-50 border-red-500 bg-red-50/30 ring-2 ring-red-100 shadow-xs' }}">
+                            
+                            @if($isPassed)
+                                <span class="w-4 h-4 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[9px] mr-3 shrink-0" title="Milestone sudah selesai">
+                                    <i class="fa-solid fa-check"></i>
+                                </span>
+                            @elseif($isCurrent)
+                                <span class="w-4 h-4 rounded-full bg-slate-400 text-white flex items-center justify-center text-[9px] mr-3 shrink-0" title="Milestone status saat ini">
+                                    <i class="fa-solid fa-clock"></i>
+                                </span>
+                            @elseif($isNext)
+                                <input type="radio" name="nama_tahap" value="{{ $sName }}" 
+                                       @click="selectedMilestone = '{{ $sName }}'"
+                                       checked class="text-red-600 focus:ring-red-500 mr-3 shrink-0 cursor-pointer">
+                            @else
+                                <span class="w-4 h-4 rounded-full bg-slate-200 text-slate-400 flex items-center justify-center text-[9px] mr-3 shrink-0" title="Tahapan berikutnya terkunci">
+                                    <i class="fa-solid fa-lock"></i>
+                                </span>
+                            @endif
+
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center justify-between gap-1">
+                                    <span class="font-bold text-xs {{ $isPassed ? 'text-slate-400 line-through' : ($isNext ? 'text-slate-900 font-black' : ($isCurrent ? 'text-slate-700 font-extrabold' : 'text-slate-400')) }} block">
+                                        {{ $sName }}
+                                    </span>
+                                    @if($isPassed)
+                                        <span class="text-[9px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                            Selesai
+                                        </span>
+                                    @elseif($isCurrent)
+                                        <span class="text-[9px] font-bold text-slate-700 bg-slate-200 px-1.5 py-0.5 rounded">
+                                            Status Saat Ini
+                                        </span>
+                                    @elseif($isNext)
+                                        <span class="text-[9px] font-extrabold text-red-700 bg-red-100 border border-red-200 px-1.5 py-0.5 rounded animate-pulse">
+                                            Tahap Berikutnya
+                                        </span>
+                                    @else
+                                        <span class="text-[9px] font-medium text-slate-400">
+                                            Terkunci
+                                        </span>
+                                    @endif
+                                </div>
+                                <span class="text-[10px] text-slate-400 block mt-0.5">Tahap ke-{{ $sNum }} pengiriman</span>
                             </div>
                         </label>
                         @endforeach
                     </div>
+
+                    @if(!$nextStageName)
+                        <div class="mt-3 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2.5">
+                            <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
+                            <div>
+                                <span class="font-extrabold block">Seluruh Tahapan Milestone Telah Selesai</span>
+                                <span class="text-[11px] text-emerald-700">Kontainer ini telah mencapai tahap akhir (Selesai). Tidak ada pembaruan milestone lanjutan.</span>
+                            </div>
+                        </div>
+                    @endif
                 </div>
 
                 <!-- Langkah 3: Input Tanggal & Waktu -->
@@ -154,7 +219,7 @@
                         Tambahkan Catatan Bila Diperlukan
                     </label>
                     <textarea name="keterangan" rows="3" maxlength="250" @input="count = $el.value.length"
-                              placeholder="Contoh: Kontainer tiba di gudang DC Padang By-Pass, segel utuh dan kondisi muatan baik..."
+                              placeholder="Contoh: Muatan telah dibongkar dari kapal di pelabuhan tujuan dan mulai diantar via armada darat..."
                               class="w-full text-xs rounded-xl border-slate-300 p-3 focus:ring-red-500 focus:border-red-500 font-medium"></textarea>
                     <div class="text-right text-[10px] text-slate-400 mt-1">
                         <span x-text="count">0</span> / 250 karakter
@@ -163,9 +228,17 @@
 
                 <!-- Langkah 5: Tombol Simpan -->
                 <div class="pt-4 border-t border-slate-100 flex items-center gap-3">
-                    <button type="submit" class="px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg transition shadow-sm">
-                        Simpan Pembaruan Status
-                    </button>
+                    @if($nextStageName)
+                        <button type="submit" class="px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg transition shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-floppy-disk text-xs"></i>
+                            <span>Simpan Pembaruan Status ({{ $nextStageName }})</span>
+                        </button>
+                    @else
+                        <button type="button" disabled class="px-6 py-2.5 bg-slate-200 text-slate-400 font-bold text-xs rounded-lg cursor-not-allowed flex items-center gap-2">
+                            <i class="fa-solid fa-circle-check text-xs"></i>
+                            <span>Tahapan Sudah Lengkap</span>
+                        </button>
+                    @endif
                     <a href="{{ route('monitoring.detail', $shipment->id_pengiriman) }}" class="px-5 py-2.5 border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs rounded-lg transition">
                         Batal
                     </a>

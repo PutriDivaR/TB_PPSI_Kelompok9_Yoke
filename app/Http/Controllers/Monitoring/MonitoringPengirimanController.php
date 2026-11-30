@@ -291,31 +291,61 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
 
         $shipment = Pengiriman::findOrFail($id);
 
-        DB::transaction(function () use ($shipment, $request) {
-            $nextUrutan = (int) $shipment->milestonePengirimanRecords()->max('urutan') + 1;
+        $milestoneStages = [
+            1 => 'Booking Dikonfirmasi',
+            2 => 'Muat di Pelabuhan Asal',
+            3 => 'Dalam Perjalanan',
+            4 => 'Tiba di Pelabuhan Tujuan',
+            5 => 'Barang Diantar Jalur Darat',
+            6 => 'Barang Sudah Sampai',
+            7 => 'Selesai',
+        ];
+
+        $currentMaxUrutan = (int) $shipment->milestonePengirimanRecords()->max('urutan');
+        $expectedNextUrutan = $currentMaxUrutan + 1;
+
+        if ($currentMaxUrutan >= 7) {
+            return back()->with('error', 'Seluruh tahapan pengiriman sudah selesai tercatat.');
+        }
+
+        $namaTahapInput = $request->input('nama_tahap');
+        $inputUrutan = array_search($namaTahapInput, $milestoneStages);
+
+        if ($inputUrutan === false) {
+            return back()->with('error', 'Tahap milestone yang dipilih tidak valid.');
+        }
+
+        if ($inputUrutan <= $currentMaxUrutan) {
+            return back()->with('error', 'Tidak dapat memperbarui ke milestone yang sudah selesai atau sama dengan status saat ini.');
+        }
+
+        if ($inputUrutan !== $expectedNextUrutan) {
+            return back()->with('error', "Tahapan harus diperbarui secara berurutan. Tahap berikutnya adalah '{$milestoneStages[$expectedNextUrutan]}'.");
+        }
+
+        DB::transaction(function () use ($shipment, $request, $expectedNextUrutan, $namaTahapInput) {
             $datetime = Carbon::parse($request->input('tanggal_pembaruan').' '.($request->input('waktu_pembaruan') ?? '12:00:00'));
 
             MilestonePengiriman::create([
                 'id_pengiriman' => $shipment->id_pengiriman,
-                'urutan' => $nextUrutan,
-                'nama_tahap' => $request->input('nama_tahap'),
+                'urutan' => $expectedNextUrutan,
+                'nama_tahap' => $namaTahapInput,
                 'tanggal_pembaruan' => $datetime,
                 'keterangan' => $request->input('keterangan'),
             ]);
 
             // Sinkronisasi status pengiriman
-            $namaTahap = $request->input('nama_tahap');
-            if ($namaTahap === 'Selesai') {
+            if ($namaTahapInput === 'Selesai') {
                 $shipment->update(['status' => 'Selesai']);
-            } elseif ($namaTahap === 'Barang Sudah Sampai') {
+            } elseif ($namaTahapInput === 'Barang Sudah Sampai') {
                 $shipment->update(['status' => 'Sampai di Gudang']);
-            } elseif (in_array($namaTahap, ['Dalam Perjalanan', 'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat'])) {
+            } elseif (in_array($namaTahapInput, ['Dalam Perjalanan', 'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat'])) {
                 $shipment->update(['status' => 'Dalam Perjalanan']);
             }
         });
 
         return redirect()->route('monitoring.detail', $shipment->id_pengiriman)
-            ->with('success', 'Status pengiriman berhasil diperbarui.');
+            ->with('success', "Status pengiriman berhasil diperbarui ke tahap: {$namaTahapInput}.");
     }
 
     /**

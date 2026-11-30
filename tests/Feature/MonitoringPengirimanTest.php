@@ -183,4 +183,43 @@ class MonitoringPengirimanTest extends TestCase
             ->assertSee('Konfirmasi Penerimaan Barang')
             ->assertSee('Kondisi Penerimaan Barang');
     }
+
+    public function test_cannot_update_to_past_or_current_milestone(): void
+    {
+        // $this->pengiriman already has milestone 1: 'Booking Dikonfirmasi'
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/' . $this->pengiriman->id_pengiriman, [
+            'nama_tahap' => 'Booking Dikonfirmasi',
+            'tanggal_pembaruan' => '2026-12-01',
+        ]);
+
+        $response->assertSessionHas('error', 'Tidak dapat memperbarui ke milestone yang sudah selesai atau sama dengan status saat ini.');
+    }
+
+    public function test_cannot_skip_milestone_sequence(): void
+    {
+        // Next should be 2 ('Muat di Pelabuhan Asal'), but try 4 ('Tiba di Pelabuhan Tujuan')
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/' . $this->pengiriman->id_pengiriman, [
+            'nama_tahap' => 'Tiba di Pelabuhan Tujuan',
+            'tanggal_pembaruan' => '2026-12-01',
+        ]);
+
+        $response->assertSessionHas('error');
+    }
+
+    public function test_can_update_to_next_sequential_milestone(): void
+    {
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/' . $this->pengiriman->id_pengiriman, [
+            'nama_tahap' => 'Muat di Pelabuhan Asal',
+            'tanggal_pembaruan' => '2026-12-01',
+        ]);
+
+        $response->assertRedirect('/monitoring/detail/' . $this->pengiriman->id_pengiriman);
+        $response->assertSessionHas('success');
+
+        $this->assertDatabaseHas('milestone_pengiriman', [
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'urutan' => 2,
+            'nama_tahap' => 'Muat di Pelabuhan Asal',
+        ]);
+    }
 }
