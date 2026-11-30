@@ -27,8 +27,8 @@ use Illuminate\Validation\ValidationException;
  * E-PO sisi Distributor.
  *
  * SATUAN: seluruh angka forecast, kuota, dan pesanan di modul ini adalah KARTON.
- * Kolom detail_forecast.jumlah_kontainer, detail_forecast.jumlah_disetujui, dan
- * detail_po.jumlah_kontainer menyimpan jumlah KARTON (nama kolom lama dari ERD).
+ * Kolom detail_forecast.jumlah_karton, detail_forecast.jumlah_disetujui, dan
+ * detail_po.jumlah_karton menyimpan jumlah KARTON.
  * Estimasi kontainer hanya dihitung untuk tampilan: total karton / KARTON_PER_KONTAINER.
  */
 class DistributorEPOController extends Controller
@@ -88,7 +88,7 @@ class DistributorEPOController extends Controller
         $forecastTarget = Forecast::query()->where('id_distributor', $distributor->id_distributor)
             ->whereDate('periode', $periode->toDateString())->with('purchaseOrderRecords')->first();
         $riwayat = Forecast::query()->where('id_distributor', $distributor->id_distributor)
-            ->withSum('detailForecastRecords as total_usulan', 'jumlah_kontainer')
+            ->withSum('detailForecastRecords as total_usulan', 'jumlah_karton')
             ->withSum('detailForecastRecords as total_disetujui', 'jumlah_disetujui')
             ->with('purchaseOrderRecords')->orderByDesc('periode')->limit(8)->get();
         $riwayatEpo = PurchaseOrder::query()
@@ -99,9 +99,9 @@ class DistributorEPOController extends Controller
             ->limit(20)
             ->get()
             ->each(function (PurchaseOrder $po): void {
-                $po->setAttribute('total_karton', (int) $po->detailPoRecordsAsPo->sum('jumlah_kontainer'));
+                $po->setAttribute('total_karton', (int) $po->detailPoRecordsAsPo->sum('jumlah_karton'));
                 $po->setAttribute('total_nilai', (float) $po->detailPoRecordsAsPo->sum(
-                    fn (DetailPo $detail) => $detail->jumlah_kontainer * (float) $detail->produk->harga
+                    fn (DetailPo $detail) => $detail->jumlah_karton * (float) $detail->produk->harga
                 ));
             });
 
@@ -114,7 +114,7 @@ class DistributorEPOController extends Controller
         if ($terakhirBerPo) {
             $kuota = (int) $terakhirBerPo->detailForecastRecords->sum('jumlah_disetujui');
             $dipesan = (int) $terakhirBerPo->purchaseOrderRecords->where('status', self::STATUS_DISETUJUI)
-                ->sum(fn (PurchaseOrder $po) => $po->detailPoRecordsAsPo->sum('jumlah_kontainer'));
+                ->sum(fn (PurchaseOrder $po) => $po->detailPoRecordsAsPo->sum('jumlah_karton'));
             $realisasi = ['periode' => $terakhirBerPo->periode, 'kuota' => $kuota, 'dipesan' => $dipesan,
                 'persen' => $kuota > 0 ? (int) round($dipesan / $kuota * 100) : 0];
         }
@@ -171,8 +171,9 @@ class DistributorEPOController extends Controller
             return [
                 'id' => $produk->id_produk, 'kode' => $produk->kode_sku, 'nama' => $produk->nama_produk,
                 'kategori' => $produk->kategori, 'harga' => (float) $produk->harga,
+                'gambar' => $produk->url_gambar,
                 'rata_rata' => $rek['rata_rata'], 'stok' => $rek['stok_layak_jual'], 'rekomendasi' => $rek['karton'],
-                'usulan' => (int) ($usulanLama[$produk->id_produk] ?? $tersimpan[$produk->id_produk]->jumlah_kontainer ?? 0),
+                'usulan' => (int) ($usulanLama[$produk->id_produk] ?? $tersimpan[$produk->id_produk]->jumlah_karton ?? 0),
             ];
         })->values();
 
@@ -232,7 +233,7 @@ class DistributorEPOController extends Controller
 
             DetailForecast::query()->where('id_forecast', $forecast->id_forecast)->delete();
             foreach ($usulan as $idProduk => $karton) {
-                DetailForecast::query()->create(['id_forecast' => $forecast->id_forecast, 'id_produk' => $idProduk, 'jumlah_kontainer' => $karton]);
+                DetailForecast::query()->create(['id_forecast' => $forecast->id_forecast, 'id_produk' => $idProduk, 'jumlah_karton' => $karton]);
             }
             $this->catat($distributor->penggunaRecord, ($kirim ? 'Ajukan' : 'Simpan draft').' forecast '.$periode->format('Y-m'));
         });
@@ -309,6 +310,7 @@ class DistributorEPOController extends Controller
                     'harga' => (float) $detail->produk->harga,
                     'kuota' => (int) ($kuotaProduk[$detail->id_produk]->jumlah_disetujui ?? 0),
                     'sisa' => (int) ($sisa[$detail->id_produk] ?? 0),
+                    'gambar' => $detail->produk->url_gambar,
                 ])
                 ->values();
 
@@ -316,7 +318,7 @@ class DistributorEPOController extends Controller
             $lama = old('qty');
             $sumber = is_array($lama)
                 ? collect($lama)->map(fn ($qty) => (int) $qty)
-                : ($draft?->detailPoRecordsAsPo->pluck('jumlah_kontainer', 'id_produk') ?? collect());
+                : ($draft?->detailPoRecordsAsPo->pluck('jumlah_karton', 'id_produk') ?? collect());
             $keranjang = $sumber->filter(fn ($qty, $id) => $katalog->contains('id', (int) $id))
                 ->map(fn ($qty, $id) => ['id' => (int) $id, 'qty' => (int) $qty])->values()->all();
         }
@@ -398,7 +400,7 @@ class DistributorEPOController extends Controller
             $po->fill(['tanggal_pengajuan' => now(), 'status' => $kirim ? self::STATUS_DIAJUKAN : self::STATUS_DRAFT])->save();
             DetailPo::query()->where('id_po', $po->id_po)->delete();
             foreach ($jumlah as $idProduk => $karton) {
-                DetailPo::query()->create(['id_po' => $po->id_po, 'id_produk' => $idProduk, 'jumlah_kontainer' => $karton]);
+                DetailPo::query()->create(['id_po' => $po->id_po, 'id_produk' => $idProduk, 'jumlah_karton' => $karton]);
             }
             $this->catat($distributor->penggunaRecord, ($kirim ? 'Kirim' : 'Simpan draft').' E-PO '.$po->nomor_po);
 
@@ -508,7 +510,7 @@ class DistributorEPOController extends Controller
         $terpakai = $forecast->purchaseOrderRecords
             ->whereIn('status', [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES, self::STATUS_DISETUJUI])
             ->flatMap(fn (PurchaseOrder $po) => $po->detailPoRecordsAsPo)
-            ->groupBy('id_produk')->map(fn (Collection $baris) => (int) $baris->sum('jumlah_kontainer'));
+            ->groupBy('id_produk')->map(fn (Collection $baris) => (int) $baris->sum('jumlah_karton'));
 
         return $forecast->detailForecastRecords->mapWithKeys(fn (DetailForecast $d) => [
             $d->id_produk => max(0, (int) $d->jumlah_disetujui - (int) ($terpakai[$d->id_produk] ?? 0)),
@@ -622,8 +624,9 @@ class DistributorEPOController extends Controller
     {
         $rows = $po->detailPoRecordsAsPo->sortBy(fn ($d) => $d->produk->kode_sku)->values()->map(fn ($detail, $i) => [
             'no' => $i + 1, 'kode' => $detail->produk->kode_sku, 'nama' => $detail->produk->nama_produk,
-            'kategori' => $detail->produk->kategori, 'karton' => (int) $detail->jumlah_kontainer,
-            'harga' => (float) $detail->produk->harga, 'subtotal' => $detail->jumlah_kontainer * (float) $detail->produk->harga,
+            'kategori' => $detail->produk->kategori, 'karton' => (int) $detail->jumlah_karton,
+            'harga' => (float) $detail->produk->harga, 'subtotal' => $detail->jumlah_karton * (float) $detail->produk->harga,
+            'gambar' => $detail->produk->url_gambar,
         ]);
         $totalKarton = (int) $rows->sum('karton');
         $jadwal = $this->jadwalGelombang($po->tanggal_pengajuan, $po, $po->forecast->periode);

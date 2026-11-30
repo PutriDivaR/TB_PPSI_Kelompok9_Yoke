@@ -16,13 +16,23 @@ class DetailPo extends YokeModel
 
     protected $primaryKey = 'id_detail_po';
 
-    protected $fillable = ['id_po', 'id_produk', 'jumlah_kontainer'];
+    protected $fillable = ['id_po', 'id_produk', 'jumlah_karton', 'jumlah_kontainer'];
 
     protected function casts(): array
     {
         return [
-            'jumlah_kontainer' => 'integer',
+            'jumlah_karton' => 'integer',
         ];
+    }
+
+    public function getJumlahKontainerAttribute(): int
+    {
+        return (int) ($this->attributes['jumlah_karton'] ?? $this->attributes['jumlah_kontainer'] ?? 0);
+    }
+
+    public function setJumlahKontainerAttribute($value): void
+    {
+        $this->attributes['jumlah_karton'] = (int) $value;
     }
 
     public function po(): BelongsTo

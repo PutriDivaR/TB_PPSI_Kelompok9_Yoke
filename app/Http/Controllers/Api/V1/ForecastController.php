@@ -76,7 +76,8 @@ class ForecastController extends Controller
             'periode' => ['required', 'date_format:Y-m'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id_produk' => ['required', 'integer', 'distinct', 'exists:produk,id_produk'],
-            'items.*.jumlah_kontainer' => ['required', 'integer', 'min:1', 'max:999999'],
+            'items.*.jumlah_karton' => ['nullable', 'integer', 'min:1', 'max:999999'],
+            'items.*.jumlah_kontainer' => ['nullable', 'integer', 'min:1', 'max:999999'],
             'submit' => ['sometimes', 'boolean'],
         ]);
         $period = CarbonImmutable::createFromFormat('!Y-m', $values['periode']);
@@ -117,10 +118,11 @@ class ForecastController extends Controller
 
             DetailForecast::query()->where('id_forecast', $forecast->id_forecast)->delete();
             foreach ($values['items'] as $item) {
+                $qty = (int) ($item['jumlah_karton'] ?? $item['jumlah_kontainer'] ?? 1);
                 DetailForecast::query()->create([
                     'id_forecast' => $forecast->id_forecast,
                     'id_produk' => $item['id_produk'],
-                    'jumlah_kontainer' => $item['jumlah_kontainer'],
+                    'jumlah_karton' => $qty,
                 ]);
             }
 
@@ -163,10 +165,10 @@ class ForecastController extends Controller
 
             $dikurangi = false;
             foreach ($approved as $id => $item) {
-                if ($item['jumlah_disetujui'] > (int) $details[$id]->jumlah_kontainer) {
+                if ($item['jumlah_disetujui'] > (int) $details[$id]->jumlah_karton) {
                     throw ValidationException::withMessages(['items' => ['Kuota disetujui tidak boleh melebihi usulan per SKU.']]);
                 }
-                $dikurangi = $dikurangi || $item['jumlah_disetujui'] < (int) $details[$id]->jumlah_kontainer;
+                $dikurangi = $dikurangi || $item['jumlah_disetujui'] < (int) $details[$id]->jumlah_karton;
             }
             $catatan = trim((string) ($values['catatan'] ?? ''));
             if ($dikurangi && mb_strlen($catatan) < 5) {

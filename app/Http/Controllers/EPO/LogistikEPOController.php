@@ -65,16 +65,16 @@ class LogistikEPOController extends Controller
             ->with(['distributor.wilayah', 'detailForecastRecords.produk'])
             ->orderByRaw($urut)->orderByDesc('periode')->orderByDesc('tanggal_pengajuan')->limit(50)->get()
             ->each(fn (Forecast $f) => $f->setAttribute('totals', [
-                'usulan' => (int) $f->detailForecastRecords->sum('jumlah_kontainer'),
+                'usulan' => (int) $f->detailForecastRecords->sum('jumlah_karton'),
                 'disetujui' => (int) $f->detailForecastRecords->sum('jumlah_disetujui'),
-                'nilai_usulan' => $f->detailForecastRecords->sum(fn (DetailForecast $d) => $d->jumlah_kontainer * (float) $d->produk->harga),
+                'nilai_usulan' => $f->detailForecastRecords->sum(fn (DetailForecast $d) => $d->jumlah_karton * (float) $d->produk->harga),
             ]));
         $pos = PurchaseOrder::query()->where('status', '!=', self::STATUS_DRAFT)
             ->with(['forecast.distributor.wilayah', 'detailPoRecordsAsPo.produk'])
             ->orderByRaw($urut)->orderByDesc('tanggal_pengajuan')->limit(50)->get()
             ->each(function (PurchaseOrder $po) {
-                $po->setAttribute('total_karton', (int) $po->detailPoRecordsAsPo->sum('jumlah_kontainer'));
-                $po->setAttribute('total_nilai', $po->detailPoRecordsAsPo->sum(fn ($d) => $d->jumlah_kontainer * (float) $d->produk->harga));
+                $po->setAttribute('total_karton', (int) $po->detailPoRecordsAsPo->sum('jumlah_karton'));
+                $po->setAttribute('total_nilai', $po->detailPoRecordsAsPo->sum(fn ($d) => $d->jumlah_karton * (float) $d->produk->harga));
             });
 
         $periodeIni = CarbonImmutable::now()->startOfMonth();
@@ -104,8 +104,9 @@ class LogistikEPOController extends Controller
 
         $baris = $forecast->detailForecastRecords->sortBy(fn ($d) => $d->produk->kode_sku)->map(fn ($d) => [
             'id' => $d->id_detail_forecast, 'kode' => $d->produk->kode_sku, 'nama' => $d->produk->nama_produk,
-            'harga' => (float) $d->produk->harga, 'usulan' => (int) $d->jumlah_kontainer,
-            'kuota' => (int) old('kuota.'.$d->id_detail_forecast, $d->jumlah_disetujui ?? $d->jumlah_kontainer),
+            'harga' => (float) $d->produk->harga, 'usulan' => (int) $d->jumlah_karton,
+            'kuota' => (int) old('kuota.'.$d->id_detail_forecast, $d->jumlah_disetujui ?? $d->jumlah_karton),
+            'gambar' => $d->produk->url_gambar,
         ])->values();
 
         return view('pages.e-po.logistik.penetapan-kuota', $this->helperTampilan() + [
@@ -163,14 +164,14 @@ class LogistikEPOController extends Controller
             $galat = [];
             $kuota = [];
             foreach ($forecast->detailForecastRecords as $detail) {
-                $kuota[$detail->id_detail_forecast] = $semua ? (int) $detail->jumlah_kontainer : (int) ($nilai['kuota'][$detail->id_detail_forecast] ?? 0);
-                if ($kuota[$detail->id_detail_forecast] > $detail->jumlah_kontainer) {
-                    $galat['kuota.'.$detail->id_detail_forecast] = $detail->produk->kode_sku.': kuota tidak boleh melebihi usulan ('.number_format($detail->jumlah_kontainer, 0, ',', '.').' karton).';
+                $kuota[$detail->id_detail_forecast] = $semua ? (int) $detail->jumlah_karton : (int) ($nilai['kuota'][$detail->id_detail_forecast] ?? 0);
+                if ($kuota[$detail->id_detail_forecast] > $detail->jumlah_karton) {
+                    $galat['kuota.'.$detail->id_detail_forecast] = $detail->produk->kode_sku.': kuota tidak boleh melebihi usulan ('.number_format($detail->jumlah_karton, 0, ',', '.').' karton).';
                 }
             }
             $total = array_sum($kuota);
             $sisa = $this->sisaKapasitas($forecast);
-            $dikurangi = $forecast->detailForecastRecords->contains(fn ($d) => $kuota[$d->id_detail_forecast] < $d->jumlah_kontainer);
+            $dikurangi = $forecast->detailForecastRecords->contains(fn ($d) => $kuota[$d->id_detail_forecast] < $d->jumlah_karton);
 
             if ($final && $total < 1) {
                 $galat['kuota'] = 'Total kuota harus lebih dari 0 karton.';
@@ -355,12 +356,12 @@ class LogistikEPOController extends Controller
             ->where('id_po', '!=', $po->id_po)
             ->whereIn('status', [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES, self::STATUS_DISETUJUI])
             ->flatMap(fn (PurchaseOrder $o) => $o->detailPoRecordsAsPo)
-            ->groupBy('id_produk')->map(fn (Collection $b) => (int) $b->sum('jumlah_kontainer'));
-        $total = (int) $po->detailPoRecordsAsPo->sum('jumlah_kontainer');
+            ->groupBy('id_produk')->map(fn (Collection $b) => (int) $b->sum('jumlah_karton'));
+        $total = (int) $po->detailPoRecordsAsPo->sum('jumlah_karton');
 
         return [
             ['label' => 'Kuantitas tiap SKU tidak melebihi sisa kuota forecast',
-                'lolos' => $po->detailPoRecordsAsPo->every(fn ($d) => $d->jumlah_kontainer <= max(0, (int) ($kuota[$d->id_produk]->jumlah_disetujui ?? 0) - (int) ($lain[$d->id_produk] ?? 0)))],
+                'lolos' => $po->detailPoRecordsAsPo->every(fn ($d) => $d->jumlah_karton <= max(0, (int) ($kuota[$d->id_produk]->jumlah_disetujui ?? 0) - (int) ($lain[$d->id_produk] ?? 0)))],
             ['label' => 'Seluruh produk tercantum pada forecast yang disetujui', 'lolos' => $po->detailPoRecordsAsPo->every(fn ($d) => $kuota->has($d->id_produk))],
             ['label' => 'Total pesanan memenuhi minimum order '.number_format(self::MINIMUM_ORDER_KARTON, 0, ',', '.').' karton', 'lolos' => $total >= self::MINIMUM_ORDER_KARTON],
             ['label' => 'Forecast induk berstatus Disetujui', 'lolos' => $forecast->status === self::STATUS_DISETUJUI],
@@ -373,8 +374,9 @@ class LogistikEPOController extends Controller
     {
         $rows = $po->detailPoRecordsAsPo->sortBy(fn ($d) => $d->produk->kode_sku)->values()->map(fn ($detail, $i) => [
             'no' => $i + 1, 'kode' => $detail->produk->kode_sku, 'nama' => $detail->produk->nama_produk,
-            'kategori' => $detail->produk->kategori, 'karton' => (int) $detail->jumlah_kontainer,
-            'harga' => (float) $detail->produk->harga, 'subtotal' => $detail->jumlah_kontainer * (float) $detail->produk->harga,
+            'kategori' => $detail->produk->kategori, 'karton' => (int) $detail->jumlah_karton,
+            'harga' => (float) $detail->produk->harga, 'subtotal' => $detail->jumlah_karton * (float) $detail->produk->harga,
+            'gambar' => $detail->produk->url_gambar,
         ]);
         $totalKarton = (int) $rows->sum('karton');
 

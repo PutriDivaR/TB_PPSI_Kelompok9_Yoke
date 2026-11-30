@@ -136,7 +136,21 @@
                     @foreach ($dok['rows'] as $r)
                         <tr>
                             <td class="px-3 py-2">{{ str_pad($r['no'], 2, '0', STR_PAD_LEFT) }}</td>
-                            <td class="px-3 py-2"><p class="font-semibold">{{ $r['nama'] }}</p><p class="text-[10px] text-slate-500"><span class="font-mono">{{ $r['kode'] }}</span> &middot; {{ $r['kategori'] ?? '-' }}</p></td>
+                            <td class="px-3 py-2">
+                                <div class="flex items-center gap-2.5">
+                                    @if (!empty($r['gambar']))
+                                        <img src="{{ $r['gambar'] }}" alt="{{ $r['nama'] }}" class="w-8 h-8 rounded object-cover border border-slate-200 shrink-0">
+                                    @else
+                                        <div class="w-8 h-8 rounded bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                                            <i class="fa-solid fa-box text-xs"></i>
+                                        </div>
+                                    @endif
+                                    <div>
+                                        <p class="font-semibold">{{ $r['nama'] }}</p>
+                                        <p class="text-[10px] text-slate-500"><span class="font-mono">{{ $r['kode'] }}</span> &middot; {{ $r['kategori'] ?? '-' }}</p>
+                                    </div>
+                                </div>
+                            </td>
                             <td class="px-3 py-2 text-right font-semibold">{{ number_format($r['karton'], 0, ',', '.') }}</td>
                             <td class="px-3 py-2 text-right">{{ number_format($r['harga'], 0, ',', '.') }}</td>
                             <td class="px-3 py-2 text-right font-semibold">{{ number_format($r['subtotal'], 0, ',', '.') }}</td>

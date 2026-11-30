@@ -18,6 +18,7 @@ class ProdukFactory extends Factory
             'harga' => 100000,
             'karton_per_kontainer' => 2000,
             'kategori' => null,
+            'gambar_produk' => null,
         ];
     }
 }

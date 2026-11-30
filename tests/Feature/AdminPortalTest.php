@@ -8,6 +8,7 @@ use App\Models\Pengguna;
 use App\Models\Peran;
 use App\Models\Produk;
 use App\Models\SellOut;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Tests\Concerns\MembangunSkemaYoke;
 use Tests\TestCase;
@@ -100,6 +101,49 @@ class AdminPortalTest extends TestCase
             ->assertSessionHas('error');
 
         $this->assertModelExists($product);
+    }
+
+    public function test_admin_can_store_product_without_container_input(): void
+    {
+        $admin = $this->buatPengguna('Admin');
+
+        $this->actingAs($admin)->post(route('admin.produk.store'), [
+            'kode_sku' => 'SKU-999',
+            'nama_produk' => 'Yoke Tea 500ml',
+            'harga' => 175000,
+        ])->assertRedirect(route('admin.produk'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('produk', [
+            'kode_sku' => 'SKU-999',
+            'nama_produk' => 'Yoke Tea 500ml',
+            'harga' => 175000,
+            'karton_per_kontainer' => 2000,
+        ]);
+    }
+
+    public function test_admin_can_store_product_with_image(): void
+    {
+        $admin = $this->buatPengguna('Admin');
+        $file = UploadedFile::fake()->image('tea.png', 200, 200);
+
+        $this->actingAs($admin)->post(route('admin.produk.store'), [
+            'kode_sku' => 'SKU-IMG-01',
+            'nama_produk' => 'Yoke Green Tea 330ml',
+            'harga' => 180000,
+            'gambar_produk' => $file,
+        ])->assertRedirect(route('admin.produk'))
+            ->assertSessionHas('success');
+
+        $produk = Produk::query()->where('kode_sku', 'SKU-IMG-01')->firstOrFail();
+        $this->assertNotNull($produk->gambar_produk);
+        $this->assertFileExists(public_path($produk->gambar_produk));
+        $this->assertStringContainsString('sku_SKUIMG01_', $produk->gambar_produk);
+
+        // Cleanup created test file
+        if (file_exists(public_path($produk->gambar_produk))) {
+            @unlink(public_path($produk->gambar_produk));
+        }
     }
 
     public function test_new_user_creation_saves_the_account_and_activity_log(): void
@@ -296,6 +340,54 @@ class AdminPortalTest extends TestCase
             ->assertSessionHas('error', 'Anda tidak dapat menonaktifkan akun administrator yang sedang digunakan.');
 
         $this->assertTrue($admin->fresh()->status_aktif);
+    }
+
+    public function test_admin_can_update_distributor_data(): void
+    {
+        $admin = $this->buatPengguna('Admin');
+        $distributor = Distributor::factory()->create([
+            'nama' => 'PT Distributor Lama',
+            'kontak' => 'Kontak Lama',
+            'status_aktif' => true,
+        ]);
+
+        $this->actingAs($admin)->put(route('admin.distributor.update', $distributor), [
+            'nama' => 'PT Distributor Baru Terupdate',
+            'kontak' => 'Budi Santoso',
+            'telepon' => '08123456789',
+            'wilayah' => 'Riau',
+            'alamat_gudang' => 'Jl. Sudirman No. 123',
+            'nomor_mou' => 'MOU-2026/001',
+            'status_aktif' => 0,
+        ])->assertRedirect(route('admin.distributor'))
+            ->assertSessionHas('success');
+
+        $distributor->refresh();
+        $this->assertSame('PT Distributor Baru Terupdate', $distributor->nama);
+        $this->assertStringContainsString('Budi Santoso', $distributor->kontak);
+        $this->assertStringContainsString('08123456789', $distributor->kontak);
+        $this->assertSame('Riau', $distributor->wilayah->nama_wilayah);
+        $this->assertSame('Jl. Sudirman No. 123', $distributor->alamat_gudang);
+        $this->assertSame('MOU-2026/001', $distributor->nomor_mou);
+        $this->assertFalse($distributor->status_aktif);
+
+        $this->assertDatabaseHas('log_aktivitas', [
+            'id_pengguna' => $admin->id_pengguna,
+            'modul' => 'Master Distributor',
+            'aksi' => 'Ubah',
+        ]);
+    }
+
+    public function test_non_admin_cannot_update_distributor(): void
+    {
+        $distributorUser = $this->buatPengguna('Distributor');
+        $distributor = Distributor::factory()->create();
+
+        $this->actingAs($distributorUser)->put(route('admin.distributor.update', $distributor), [
+            'nama' => 'Hack Nama',
+            'kontak' => 'Hack Kontak',
+            'wilayah' => 'Riau',
+        ])->assertForbidden();
     }
 
     /**

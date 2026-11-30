@@ -15,7 +15,7 @@ class Produk extends YokeModel
 
     protected $primaryKey = 'id_produk';
 
-    protected $fillable = ['kode_sku', 'nama_produk', 'harga', 'karton_per_kontainer', 'kategori'];
+    protected $fillable = ['kode_sku', 'nama_produk', 'harga', 'karton_per_kontainer', 'kategori', 'gambar_produk'];
 
     protected function casts(): array
     {
@@ -23,6 +23,15 @@ class Produk extends YokeModel
             'harga' => 'decimal:2',
             'karton_per_kontainer' => 'integer',
         ];
+    }
+
+    public function getUrlGambarAttribute(): ?string
+    {
+        if ($this->gambar_produk && file_exists(public_path($this->gambar_produk))) {
+            return asset($this->gambar_produk);
+        }
+
+        return null;
     }
 
     public function detailForecastRecords(): HasMany

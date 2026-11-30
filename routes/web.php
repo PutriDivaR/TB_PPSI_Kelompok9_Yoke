@@ -39,6 +39,7 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/distributor', 'distributor')->name('distributor');
         Route::post('/distributor', 'storeDistributor')->name('distributor.store');
+        Route::put('/distributor/{distributor}', 'updateDistributor')->name('distributor.update');
         Route::delete('/distributor/{distributor}', 'deleteDistributor')->name('distributor.delete');
 
         Route::get('/produk', 'produk')->name('produk');

@@ -272,6 +272,15 @@
           "unique": false,
           "type": "VARCHAR(40)",
           "nullable": true
+        },
+        {
+          "name": "gambar_produk",
+          "pk": false,
+          "fk": false,
+          "unique": false,
+          "nullable": true,
+          "type": "VARCHAR(255)",
+          "w": true
         }
       ],
       "skf": "SKF 3"
@@ -513,7 +522,7 @@
           "nullable": false
         },
         {
-          "name": "jumlah_kontainer",
+          "name": "jumlah_karton",
           "w": false,
           "pk": false,
           "fk": null,
@@ -656,7 +665,7 @@
           "nullable": false
         },
         {
-          "name": "jumlah_kontainer",
+          "name": "jumlah_karton",
           "w": false,
           "pk": false,
           "fk": null,
