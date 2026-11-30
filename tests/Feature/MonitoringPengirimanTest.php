@@ -18,11 +18,17 @@ class MonitoringPengirimanTest extends TestCase
     use MembangunSkemaYoke;
 
     protected Wilayah $wilayah;
+
     protected Distributor $distributor;
+
     protected Pengguna $userDistributor;
+
     protected Pengguna $userLogistik;
+
     protected Pengguna $userSam;
+
     protected PurchaseOrder $po;
+
     protected Pengiriman $pengiriman;
 
     protected function setUp(): void
@@ -120,7 +126,7 @@ class MonitoringPengirimanTest extends TestCase
 
     public function test_logistik_can_store_new_shipment(): void
     {
-        $uniqueContainer = 'CNTR-TEST-' . uniqid();
+        $uniqueContainer = 'CNTR-TEST-'.uniqid();
 
         $response = $this->actingAs($this->userLogistik)->post('/monitoring/store', [
             'id_po' => $this->po->id_po,
@@ -157,7 +163,7 @@ class MonitoringPengirimanTest extends TestCase
 
     public function test_monitoring_detail_renders_successfully(): void
     {
-        $response = $this->actingAs($this->userDistributor)->get('/monitoring/detail/' . $this->pengiriman->id_pengiriman);
+        $response = $this->actingAs($this->userDistributor)->get('/monitoring/detail/'.$this->pengiriman->id_pengiriman);
 
         $response->assertOk()
             ->assertSee('Detail Pengiriman Kontainer')
@@ -167,7 +173,7 @@ class MonitoringPengirimanTest extends TestCase
 
     public function test_monitoring_update_page_renders_for_logistik(): void
     {
-        $response = $this->actingAs($this->userLogistik)->get('/monitoring/update/' . $this->pengiriman->id_pengiriman);
+        $response = $this->actingAs($this->userLogistik)->get('/monitoring/update/'.$this->pengiriman->id_pengiriman);
 
         $response->assertOk()
             ->assertSee('Pembaruan Status Pengiriman')
@@ -177,7 +183,7 @@ class MonitoringPengirimanTest extends TestCase
 
     public function test_monitoring_konfirmasi_page_renders_for_distributor(): void
     {
-        $response = $this->actingAs($this->userDistributor)->get('/monitoring/konfirmasi/' . $this->pengiriman->id_pengiriman);
+        $response = $this->actingAs($this->userDistributor)->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman);
 
         $response->assertOk()
             ->assertSee('Konfirmasi Penerimaan Barang')
@@ -187,7 +193,7 @@ class MonitoringPengirimanTest extends TestCase
     public function test_cannot_update_to_past_or_current_milestone(): void
     {
         // $this->pengiriman already has milestone 1: 'Booking Dikonfirmasi'
-        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/' . $this->pengiriman->id_pengiriman, [
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/'.$this->pengiriman->id_pengiriman, [
             'nama_tahap' => 'Booking Dikonfirmasi',
             'tanggal_pembaruan' => '2026-12-01',
         ]);
@@ -198,7 +204,7 @@ class MonitoringPengirimanTest extends TestCase
     public function test_cannot_skip_milestone_sequence(): void
     {
         // Next should be 2 ('Muat di Pelabuhan Asal'), but try 4 ('Tiba di Pelabuhan Tujuan')
-        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/' . $this->pengiriman->id_pengiriman, [
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/'.$this->pengiriman->id_pengiriman, [
             'nama_tahap' => 'Tiba di Pelabuhan Tujuan',
             'tanggal_pembaruan' => '2026-12-01',
         ]);
@@ -208,12 +214,12 @@ class MonitoringPengirimanTest extends TestCase
 
     public function test_can_update_to_next_sequential_milestone(): void
     {
-        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/' . $this->pengiriman->id_pengiriman, [
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/'.$this->pengiriman->id_pengiriman, [
             'nama_tahap' => 'Muat di Pelabuhan Asal',
             'tanggal_pembaruan' => '2026-12-01',
         ]);
 
-        $response->assertRedirect('/monitoring/detail/' . $this->pengiriman->id_pengiriman);
+        $response->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman);
         $response->assertSessionHas('success');
 
         $this->assertDatabaseHas('milestone_pengiriman', [
@@ -221,5 +227,119 @@ class MonitoringPengirimanTest extends TestCase
             'urutan' => 2,
             'nama_tahap' => 'Muat di Pelabuhan Asal',
         ]);
+    }
+
+    public function test_distributor_only_sees_their_own_containers_and_no_distributor_filter(): void
+    {
+        // Buat distributor lain dengan kontainernya sendiri
+        $distributorLain = Distributor::factory()->create([
+            'nama' => 'PT Sumber Segar Distribusi',
+            'id_wilayah' => $this->wilayah->id_wilayah,
+        ]);
+        $forecastLain = Forecast::factory()->create([
+            'id_distributor' => $distributorLain->id_distributor,
+            'status' => 'Disetujui',
+        ]);
+        $poLain = PurchaseOrder::factory()->create([
+            'id_forecast' => $forecastLain->id_forecast,
+            'nomor_po' => 'PO-OTHER-9999',
+            'status' => 'Disetujui',
+        ]);
+        $pengirimanLain = Pengiriman::factory()->create([
+            'id_po' => $poLain->id_po,
+            'nomor_kontainer' => 'CNTR-OTHER-999',
+            'status' => 'Dalam Perjalanan',
+            'eta_awal' => '2026-12-01',
+            'eta_terkini' => '2026-12-01',
+        ]);
+
+        $response = $this->actingAs($this->userDistributor)->get('/monitoring');
+
+        $response->assertOk();
+        // Distributor melihat kontainernya sendiri
+        $response->assertSee($this->pengiriman->nomor_kontainer);
+        // Distributor TIDAK melihat kontainer distributor lain
+        $response->assertDontSee($pengirimanLain->nomor_kontainer);
+        // Distributor TIDAK memiliki filter dropdown distributor
+        $response->assertDontSee('name="distributor"', false);
+    }
+
+    public function test_logistik_cannot_update_milestone_to_selesai(): void
+    {
+        // Coba langsung update ke Selesai dari form Logistik
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/'.$this->pengiriman->id_pengiriman, [
+            'nama_tahap' => 'Selesai',
+            'tanggal_pembaruan' => '2026-12-01',
+        ]);
+
+        $response->assertSessionHas('error', 'Pembaruan status Selesai hanya dapat dilakukan oleh Distributor melalui Formulir Konfirmasi Penerimaan Barang.');
+    }
+
+    public function test_distributor_can_confirm_receipt_and_milestone_selesai_is_automatically_completed(): void
+    {
+        // 1. Logistik update bertahap sampai tahap 6 (Barang Sudah Sampai)
+        $stages = [
+            2 => 'Muat di Pelabuhan Asal',
+            3 => 'Dalam Perjalanan',
+            4 => 'Tiba di Pelabuhan Tujuan',
+            5 => 'Barang Diantar Jalur Darat',
+            6 => 'Barang Sudah Sampai',
+        ];
+
+        foreach ($stages as $urutan => $namaTahap) {
+            MilestonePengiriman::create([
+                'id_pengiriman' => $this->pengiriman->id_pengiriman,
+                'urutan' => $urutan,
+                'nama_tahap' => $namaTahap,
+                'tanggal_pembaruan' => now(),
+                'keterangan' => "Update {$namaTahap}",
+            ]);
+        }
+        $this->pengiriman->update(['status' => 'Sampai di Gudang']);
+
+        // 2. Distributor konfirmasi penerimaan barang di gudang
+        $response = $this->actingAs($this->userDistributor)->post('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman, [
+            'tanggal_pembaruan' => '2026-12-02',
+            'kondisi' => 'Diterima Baik',
+            'keterangan' => 'Barang diterima lengkap dan kondisi baik di gudang.',
+        ]);
+
+        $response->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman);
+        $response->assertSessionHas('success');
+
+        // Pastikan milestone 7 (Selesai) otomatis tercatat
+        $this->assertDatabaseHas('milestone_pengiriman', [
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'urutan' => 7,
+            'nama_tahap' => 'Selesai',
+        ]);
+
+        // Pastikan penerimaan barang tercatat di tabel penerimaan_barang
+        $this->assertDatabaseHas('penerimaan_barang', [
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+        ]);
+
+        // Pastikan status pengiriman berubah menjadi Selesai
+        $this->assertDatabaseHas('pengiriman', [
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'status' => 'Selesai',
+        ]);
+
+        // 3. Logistik melihat status pengiriman sudah selesai, tampil rekap penutupan BAST, dan tidak ada form update lagi
+        $logistikUpdateView = $this->actingAs($this->userLogistik)->get('/monitoring/update/'.$this->pengiriman->id_pengiriman);
+        $logistikUpdateView->assertOk()
+            ->assertSee('Seluruh Tahapan Milestone Telah Selesai')
+            ->assertSee('Tahapan Sudah Lengkap')
+            ->assertSee('Rekapitulasi Penutupan Pengiriman')
+            ->assertSee('Berita Acara Serah Terima')
+            ->assertDontSee('Simpan Pembaruan Status');
+
+        // 4. Distributor melihat tanda terima barang (GRN) pada halaman update selesai dan tidak ada form update
+        $distributorUpdateView = $this->actingAs($this->userDistributor)->get('/monitoring/update/'.$this->pengiriman->id_pengiriman);
+        $distributorUpdateView->assertOk()
+            ->assertSee('Tanda Terima')
+            ->assertSee('Tanda Terima Barang Elektronik (Electronic GRN)')
+            ->assertSee('GRN-')
+            ->assertDontSee('Simpan Pembaruan Status');
     }
 }

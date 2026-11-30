@@ -43,9 +43,8 @@
                 <span class="text-xs font-bold px-2.5 py-1 rounded bg-slate-100 text-slate-600">5 Langkah</span>
             </div>
 
-            <form method="POST" action="{{ route('monitoring.milestone.store', $shipment->id_pengiriman) }}" enctype="multipart/form-data" class="space-y-6">
+            <form method="POST" action="{{ route('monitoring.konfirmasi.store', $shipment->id_pengiriman) }}" enctype="multipart/form-data" class="space-y-6">
                 @csrf
-                <input type="hidden" name="nama_tahap" value="Selesai">
 
                 <!-- 1. Tanggal Penerimaan Aktual -->
                 <div>
@@ -196,7 +195,9 @@
                     </div>
                     <div class="py-2.5 flex justify-between">
                         <span class="text-slate-500">Gudang Tujuan</span>
-                        <span class="font-bold text-slate-800">DC Padang By-Pass No. 88</span>
+                        <span class="font-bold text-slate-800 truncate max-w-[160px]" title="{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}">
+                            {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}
+                        </span>
                     </div>
                 </div>
             </div>
@@ -206,25 +207,27 @@
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Muatan yang Diterima</span>
                 
                 <div class="divide-y divide-slate-100 text-xs mt-3">
+                    @php $totalMuatanKarton = 0; @endphp
+                    @forelse($shipment->detailPengirimanRecords as $dp)
+                    @php
+                        $kpk = $dp->detailPo?->produk?->karton_per_kontainer ?? 500;
+                        $ctn = $dp->jumlah_dikirim * $kpk;
+                        $totalMuatanKarton += $ctn;
+                    @endphp
                     <div class="py-2 flex justify-between">
-                        <span class="text-slate-700 font-semibold">Teh Madu Asli Botol 500ml</span>
-                        <span class="font-black text-slate-900">3.500 Ctn</span>
+                        <span class="text-slate-700 font-semibold truncate max-w-[170px]">{{ $dp->detailPo?->produk?->nama_produk ?? 'Produk YFI' }}</span>
+                        <span class="font-black text-slate-900 shrink-0">{{ number_format($ctn, 0, ',', '.') }} Ctn</span>
                     </div>
+                    @empty
                     <div class="py-2 flex justify-between">
-                        <span class="text-slate-700 font-semibold">Sparkling Water Kaleng 325ml</span>
-                        <span class="font-black text-slate-900">2.500 Ctn</span>
+                        <span class="text-slate-700 font-semibold">Muatan Kontainer (Estimasi)</span>
+                        <span class="font-black text-slate-900">2.400 Ctn</span>
                     </div>
-                    <div class="py-2 flex justify-between">
-                        <span class="text-slate-700 font-semibold">Jus Apel Segar Kotak 330ml</span>
-                        <span class="font-black text-slate-900">2.000 Ctn</span>
-                    </div>
-                    <div class="py-2 flex justify-between">
-                        <span class="text-slate-700 font-semibold">Minuman Isotonik Kaleng 250ml</span>
-                        <span class="font-black text-slate-900">1.500 Ctn</span>
-                    </div>
+                    @php $totalMuatanKarton = 2400; @endphp
+                    @endforelse
                     <div class="pt-3 pb-1 flex justify-between border-t-2 border-slate-200 font-black text-sm">
                         <span class="text-slate-800">Total Diterima:</span>
-                        <span class="text-emerald-600">9.500 Ctn</span>
+                        <span class="text-emerald-600">{{ number_format($totalMuatanKarton, 0, ',', '.') }} Ctn</span>
                     </div>
                 </div>
             </div>

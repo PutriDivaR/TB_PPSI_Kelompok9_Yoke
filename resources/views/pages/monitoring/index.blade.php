@@ -25,7 +25,9 @@
                         <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700">SAM-SBR-01</span>
                     @else
                         <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Distributor Regional</span>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700">DST-PDG-014</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700">
+                            {{ $activeDistributor?->nomor_mou ?? ('DST-REG-' . str_pad($activeDistributor?->id_distributor ?? 1, 3, '0', STR_PAD_LEFT)) }}
+                        </span>
                     @endif
                 </div>
                 <h1 class="text-base lg:text-lg font-extrabold text-slate-900">
@@ -34,7 +36,7 @@
                     @elseif($currentRole === 'sam')
                         Monitoring Pengiriman Wilayah Sumatera Barat
                     @else
-                        PT Minang Niaga Jaya (Cabang Padang)
+                        {{ $activeDistributor?->nama ?? 'PT Minang Niaga Jaya (Cabang Padang)' }}
                     @endif
                 </h1>
             </div>
@@ -103,14 +105,26 @@
                 </div>
             </div>
 
-            <!-- Distributor Aktif -->
-            <div class="bg-slate-50/80 rounded-xl border border-slate-200/80 p-4">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Distributor Aktif</span>
-                <div class="mt-2 text-3xl font-black text-slate-900">{{ $stats['distributor_aktif'] }}</div>
-                <div class="mt-1 text-xs text-slate-500 font-medium truncate">
-                    Padang, Pekanbaru, Medan, Palembang
+            <!-- Distributor Aktif / Gudang Tujuan -->
+            @if($currentRole === 'distributor')
+                <div class="bg-slate-50/80 rounded-xl border border-slate-200/80 p-4">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Gudang Tujuan</span>
+                    <div class="mt-2 text-xl font-black text-slate-900 truncate">
+                        {{ $activeDistributor?->wilayah?->nama_wilayah ?? 'Gudang Distributor' }}
+                    </div>
+                    <div class="mt-1 text-xs text-slate-500 font-medium truncate" title="{{ $activeDistributor?->alamat_gudang ?? 'DC Gudang Distributor' }}">
+                        {{ Str::limit($activeDistributor?->alamat_gudang ?? 'DC Gudang Distributor', 38) }}
+                    </div>
                 </div>
-            </div>
+            @else
+                <div class="bg-slate-50/80 rounded-xl border border-slate-200/80 p-4">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Distributor Aktif</span>
+                    <div class="mt-2 text-3xl font-black text-slate-900">{{ $stats['distributor_aktif'] }}</div>
+                    <div class="mt-1 text-xs text-slate-500 font-medium truncate">
+                        {{ $stats['distributor_aktif'] }} Cabang Operasional Terhubung
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 
@@ -140,7 +154,8 @@
             <form method="GET" action="{{ route('monitoring.index') }}" class="flex flex-wrap items-center gap-3">
                 <input type="hidden" name="role" value="{{ $currentRole }}">
 
-                <!-- Filter Distributor -->
+                <!-- Filter Distributor (Hanya untuk Logistik dan SAM) -->
+                @if($currentRole !== 'distributor')
                 <div class="flex items-center gap-2">
                     <label class="text-xs font-semibold text-slate-600">Distributor:</label>
                     <select name="distributor" onchange="this.form.submit()" class="text-xs rounded-lg border-slate-300 py-1.5 px-3 bg-white font-medium focus:ring-red-500 focus:border-red-500">
@@ -152,6 +167,7 @@
                         @endforeach
                     </select>
                 </div>
+                @endif
 
                 <!-- Filter Status -->
                 <div class="flex items-center gap-2">
@@ -189,7 +205,7 @@
                 <thead class="bg-slate-100/80 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                     <tr>
                         <th class="py-3.5 px-5">No. Kontainer</th>
-                        <th class="py-3.5 px-4">Distributor</th>
+                        <th class="py-3.5 px-4">{{ $currentRole === 'distributor' ? 'Gudang Tujuan' : 'Distributor' }}</th>
                         <th class="py-3.5 px-4">Status</th>
                         <th class="py-3.5 px-4">ETA</th>
                         <th class="py-3.5 px-4">Volume</th>
@@ -223,8 +239,13 @@
                             </div>
                         </td>
                         <td class="py-4 px-4">
-                            <div class="font-semibold text-slate-800">{{ $distributorNama }}</div>
-                            <div class="text-[11px] text-slate-400">{{ $distributorKota }}</div>
+                            @if($currentRole === 'distributor')
+                                <div class="font-semibold text-slate-800">{{ $distributorKota }}</div>
+                                <div class="text-[11px] text-slate-400 truncate max-w-xs">{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}</div>
+                            @else
+                                <div class="font-semibold text-slate-800">{{ $distributorNama }}</div>
+                                <div class="text-[11px] text-slate-400">{{ $distributorKota }}</div>
+                            @endif
                         </td>
                         <td class="py-4 px-4">
                             @if($shipment->status === 'Dalam Perjalanan')

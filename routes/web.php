@@ -84,6 +84,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/update/{id}', 'updateStatus')->name('update');
         Route::post('/milestone/{id}', 'storeMilestone')->name('milestone.store');
         Route::get('/konfirmasi/{id}', 'konfirmasi')->name('konfirmasi');
+        Route::post('/konfirmasi/{id}', 'storeKonfirmasi')->name('konfirmasi.store');
     });
 
     // ==================== MODUL KLAIM & RETUR (PJ: Farhan) ====================
