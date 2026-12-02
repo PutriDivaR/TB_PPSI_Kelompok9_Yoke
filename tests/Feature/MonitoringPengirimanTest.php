@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\DetailPengiriman;
+use App\Models\DetailPo;
 use App\Models\Distributor;
 use App\Models\Forecast;
 use App\Models\MilestonePengiriman;
@@ -71,6 +73,7 @@ class MonitoringPengirimanTest extends TestCase
 
         $forecast = Forecast::factory()->create([
             'id_distributor' => $this->distributor->id_distributor,
+            'periode' => '2026-12-01',
             'status' => 'Disetujui',
         ]);
 
@@ -127,6 +130,7 @@ class MonitoringPengirimanTest extends TestCase
     public function test_logistik_can_store_new_shipment(): void
     {
         $uniqueContainer = 'CNTR-TEST-'.uniqid();
+        $detailPo = DetailPo::factory()->create(['id_po' => $this->po->id_po, 'jumlah_karton' => 2000]);
 
         $response = $this->actingAs($this->userLogistik)->post('/monitoring/store', [
             'id_po' => $this->po->id_po,
@@ -150,6 +154,110 @@ class MonitoringPengirimanTest extends TestCase
             'nama_tahap' => 'Booking Dikonfirmasi',
             'urutan' => 1,
         ]);
+        $this->assertDatabaseHas('detail_pengiriman', [
+            'id_detail_po' => $detailPo->id_detail_po,
+            'jumlah_dikirim' => 2000,
+        ]);
+    }
+
+    public function test_logistik_ships_only_the_unshipped_balance_of_a_po(): void
+    {
+        $detailPo = DetailPo::factory()->create(['id_po' => $this->po->id_po, 'jumlah_karton' => 2000]);
+        DetailPengiriman::factory()->create([
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'id_detail_po' => $detailPo->id_detail_po,
+            'jumlah_dikirim' => 750,
+        ]);
+        $uniqueContainer = 'CNTR-REMAINDER-'.uniqid();
+
+        $this->actingAs($this->userLogistik)->post('/monitoring/store', [
+            'id_po' => $this->po->id_po,
+            'nomor_kontainer' => $uniqueContainer,
+            'eta_awal' => '2026-12-05',
+            'eta_terkini' => '2026-12-05',
+            'status' => 'Menunggu Muat',
+        ])->assertRedirect('/monitoring?role=logistik');
+
+        $this->assertDatabaseHas('detail_pengiriman', [
+            'id_pengiriman' => Pengiriman::query()->where('nomor_kontainer', $uniqueContainer)->value('id_pengiriman'),
+            'id_detail_po' => $detailPo->id_detail_po,
+            'jumlah_dikirim' => 1250,
+        ]);
+    }
+
+    public function test_logistik_cannot_register_a_shipment_for_an_unapproved_po(): void
+    {
+        $po = PurchaseOrder::factory()->create([
+            'id_forecast' => $this->po->id_forecast,
+            'status' => 'Diajukan',
+        ]);
+
+        $this->actingAs($this->userLogistik)->post('/monitoring/store', [
+            'id_po' => $po->id_po,
+            'nomor_kontainer' => 'CNTR-PENDING-001',
+            'eta_awal' => '2026-12-05',
+            'eta_terkini' => '2026-12-05',
+            'status' => 'Menunggu Muat',
+        ])->assertSessionHasErrors('id_po');
+
+        $this->assertDatabaseMissing('pengiriman', ['nomor_kontainer' => 'CNTR-PENDING-001']);
+    }
+
+    public function test_logistik_cannot_register_an_eta_outside_the_forecast_month(): void
+    {
+        $this->actingAs($this->userLogistik)->post('/monitoring/store', [
+            'id_po' => $this->po->id_po,
+            'nomor_kontainer' => 'CNTR-WRONG-MONTH-001',
+            'eta_awal' => '2027-01-05',
+            'eta_terkini' => '2027-01-05',
+            'status' => 'Menunggu Muat',
+        ])->assertSessionHasErrors('eta_awal');
+
+        $this->assertDatabaseMissing('pengiriman', ['nomor_kontainer' => 'CNTR-WRONG-MONTH-001']);
+    }
+
+    public function test_distributor_cannot_register_a_shipment(): void
+    {
+        $this->actingAs($this->userDistributor)->post('/monitoring/store', [
+            'id_po' => $this->po->id_po,
+            'nomor_kontainer' => 'CNTR-DISTRIBUTOR-001',
+            'eta_awal' => '2026-12-05',
+            'eta_terkini' => '2026-12-05',
+            'status' => 'Menunggu Muat',
+        ])->assertForbidden();
+
+        $this->assertDatabaseMissing('pengiriman', ['nomor_kontainer' => 'CNTR-DISTRIBUTOR-001']);
+    }
+
+    public function test_unauthenticated_request_cannot_impersonate_logistics_to_register_a_shipment(): void
+    {
+        $this->post('/monitoring/store?role=logistik', [
+            'id_po' => $this->po->id_po,
+            'nomor_kontainer' => 'CNTR-UNAUTHENTICATED-001',
+            'eta_awal' => '2026-12-05',
+            'eta_terkini' => '2026-12-05',
+            'status' => 'Menunggu Muat',
+        ])->assertRedirect();
+
+        $this->assertDatabaseMissing('pengiriman', ['nomor_kontainer' => 'CNTR-UNAUTHENTICATED-001']);
+    }
+
+    public function test_api_rejects_an_initial_eta_outside_the_forecast_month(): void
+    {
+        $detailPo = DetailPo::factory()->create(['id_po' => $this->po->id_po, 'jumlah_karton' => 2000]);
+
+        $this->actingAs($this->userLogistik)->postJson('/api/v1/shipments', [
+            'id_po' => $this->po->id_po,
+            'nomor_kontainer' => 'CNTR-API-WRONG-MONTH-001',
+            'eta_awal' => '2027-01-05',
+            'eta_terkini' => '2027-01-05',
+            'items' => [[
+                'id_detail_po' => $detailPo->id_detail_po,
+                'jumlah_dikirim' => 1000,
+            ]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('eta_awal');
+
+        $this->assertDatabaseMissing('pengiriman', ['nomor_kontainer' => 'CNTR-API-WRONG-MONTH-001']);
     }
 
     public function test_monitoring_dashboard_renders_for_sam(): void

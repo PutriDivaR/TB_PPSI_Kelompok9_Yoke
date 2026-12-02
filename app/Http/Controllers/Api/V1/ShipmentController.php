@@ -12,6 +12,7 @@ use App\Models\Pengguna;
 use App\Models\Pengiriman;
 use App\Models\PurchaseOrder;
 use App\Models\SellIn;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -70,9 +71,12 @@ class ShipmentController extends Controller
 
         $shipment = DB::transaction(function () use ($values, $user) {
             $order = PurchaseOrder::query()->whereKey($values['id_po'])->lockForUpdate()
-                ->with('detailPoRecordsAsPo')->firstOrFail();
+                ->with(['forecast', 'detailPoRecordsAsPo'])->firstOrFail();
             if ($order->status !== 'Disetujui') {
                 throw ValidationException::withMessages(['id_po' => ['Pengiriman hanya dapat dibuat untuk PO yang sudah disetujui.']]);
+            }
+            if (CarbonImmutable::parse($values['eta_awal'])->format('Y-m') !== $order->forecast->periode->format('Y-m')) {
+                throw ValidationException::withMessages(['eta_awal' => ['ETA awal harus berada pada bulan target forecast '.$order->forecast->periode->translatedFormat('F Y').'.']]);
             }
             if ($user->peran->nama_peran === 'Distributor' && (int) $order->forecast->id_distributor !== (int) $user->id_distributor) {
                 abort(403, 'PO bukan milik perusahaan Anda.');

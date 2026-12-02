@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class MonitoringPengirimanController extends Controller implements HasMiddleware
 {
@@ -163,7 +164,8 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             return $s->status === 'Terlambat' || Carbon::parse($s->eta_terkini)->gt(Carbon::parse($s->eta_awal));
         });
 
-        $purchaseOrders = PurchaseOrder::with(['forecast.distributor'])->orderByDesc('id_po')->get();
+        $purchaseOrders = PurchaseOrder::query()->where('status', 'Disetujui')
+            ->with(['forecast.distributor'])->orderByDesc('id_po')->get();
 
         return view('pages.monitoring.index', [
             'currentRole' => $currentRole,
@@ -193,26 +195,49 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      */
     public function store(Request $request): RedirectResponse
     {
-        $request->validate([
-            'id_po' => 'required|exists:purchase_order,id_po',
-            'nomor_kontainer' => 'required|string|max:60|unique:pengiriman,nomor_kontainer',
-            'nama_vessel' => 'nullable|string|max:150',
-            'eta_awal' => 'required|date',
-            'eta_terkini' => 'nullable|date',
-            'status' => 'required|string|max:40',
-            'keterangan' => 'nullable|string|max:255',
+        abort_unless(Auth::check() && $this->resolveRole($request) === 'logistik', 403, 'Hanya Logistik Pusat yang dapat mendaftarkan pengiriman.');
+
+        $values = $request->validate([
+            'id_po' => ['required', 'exists:purchase_order,id_po'],
+            'nomor_kontainer' => ['required', 'string', 'max:60', 'unique:pengiriman,nomor_kontainer'],
+            'nama_vessel' => ['nullable', 'string', 'max:150'],
+            'eta_awal' => ['required', 'date_format:Y-m-d'],
+            'eta_terkini' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:eta_awal'],
+            'status' => ['required', 'string', 'max:40'],
+            'keterangan' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $shipment = DB::transaction(function () use ($request) {
-            $etaTerkini = $request->input('eta_terkini') ?: $request->input('eta_awal');
+        $shipment = DB::transaction(function () use ($values) {
+            $po = PurchaseOrder::query()->whereKey($values['id_po'])->lockForUpdate()
+                ->with(['forecast', 'detailPoRecordsAsPo'])->firstOrFail();
+            if ($po->status !== 'Disetujui') {
+                throw ValidationException::withMessages(['id_po' => ['Pengiriman hanya dapat dibuat untuk PO yang sudah disetujui Logistik.']]);
+            }
+            if (Carbon::parse($values['eta_awal'])->format('Y-m') !== $po->forecast->periode->format('Y-m')) {
+                throw ValidationException::withMessages(['eta_awal' => ['ETA awal harus berada pada bulan target forecast '.$po->forecast->periode->translatedFormat('F Y').'.']]);
+            }
+
+            $barisTerkirim = [];
+            foreach ($po->detailPoRecordsAsPo as $detailPo) {
+                $sudahDikirim = (int) DetailPengiriman::query()
+                    ->where('id_detail_po', $detailPo->id_detail_po)
+                    ->sum('jumlah_dikirim');
+                $sisa = (int) $detailPo->jumlah_karton - $sudahDikirim;
+                if ($sisa > 0) {
+                    $barisTerkirim[] = ['detail' => $detailPo, 'jumlah' => $sisa];
+                }
+            }
+            if ($barisTerkirim === []) {
+                throw ValidationException::withMessages(['id_po' => ['Seluruh kuantitas PO ini sudah tercatat pada pengiriman.']]);
+            }
 
             $shipment = Pengiriman::create([
-                'id_po' => $request->input('id_po'),
-                'nomor_kontainer' => trim($request->input('nomor_kontainer')),
-                'nama_vessel' => $request->input('nama_vessel'),
-                'eta_awal' => $request->input('eta_awal'),
-                'eta_terkini' => $etaTerkini,
-                'status' => $request->input('status', 'Menunggu Muat'),
+                'id_po' => $po->id_po,
+                'nomor_kontainer' => trim($values['nomor_kontainer']),
+                'nama_vessel' => $values['nama_vessel'] ?? null,
+                'eta_awal' => $values['eta_awal'],
+                'eta_terkini' => $values['eta_terkini'] ?? $values['eta_awal'],
+                'status' => $values['status'],
             ]);
 
             // Milestone awal: Booking Dikonfirmasi
@@ -221,19 +246,15 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
                 'urutan' => 1,
                 'nama_tahap' => 'Booking Dikonfirmasi',
                 'tanggal_pembaruan' => now(),
-                'keterangan' => $request->input('keterangan') ?: 'Jadwal dan nomor kontainer telah didaftarkan oleh Logistik Pusat.',
+                'keterangan' => $values['keterangan'] ?? 'Jadwal dan nomor kontainer telah didaftarkan oleh Logistik Pusat.',
             ]);
 
-            // Sinkronisasi muatan dari Detail PO jika tersedia
-            $po = PurchaseOrder::with('detailPoRecordsAsPo')->find($request->input('id_po'));
-            if ($po && $po->detailPoRecordsAsPo->isNotEmpty()) {
-                foreach ($po->detailPoRecordsAsPo as $detailPo) {
-                    DetailPengiriman::create([
-                        'id_pengiriman' => $shipment->id_pengiriman,
-                        'id_detail_po' => $detailPo->id_detail_po,
-                        'jumlah_dikirim' => $detailPo->jumlah_kontainer > 0 ? $detailPo->jumlah_kontainer : 1,
-                    ]);
-                }
+            foreach ($barisTerkirim as $baris) {
+                DetailPengiriman::create([
+                    'id_pengiriman' => $shipment->id_pengiriman,
+                    'id_detail_po' => $baris['detail']->id_detail_po,
+                    'jumlah_dikirim' => $baris['jumlah'],
+                ]);
             }
 
             return $shipment;

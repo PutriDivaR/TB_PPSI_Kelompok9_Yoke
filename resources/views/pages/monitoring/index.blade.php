@@ -460,7 +460,7 @@
                         <option value="">-- Pilih Nomor E-PO --</option>
                         @foreach($purchaseOrders as $po)
                             <option value="{{ $po->id_po }}">
-                                {{ $po->nomor_po }} &middot; {{ $po->forecast?->distributor?->nama ?? 'Distributor' }} ({{ $po->status }})
+                                {{ $po->nomor_po }} &middot; {{ $po->forecast?->distributor?->nama ?? 'Distributor' }} &middot; Target {{ $tanggalEpo($po->forecast?->periode, 'F Y') }}
                             </option>
                         @endforeach
                     </select>
@@ -492,6 +492,7 @@
                         </label>
                         <input type="date" name="eta_awal" x-model="etaAwal" @change="etaTerkini = etaAwal" required 
                                class="w-full text-xs rounded-xl border-slate-300 py-2.5 px-3 focus:ring-red-500 focus:border-red-500 font-medium">
+                        <p class="mt-1 text-[10px] text-slate-500">Tanggal ETA awal harus berada dalam bulan target Forecast PO.</p>
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">

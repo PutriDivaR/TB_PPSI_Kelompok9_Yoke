@@ -234,38 +234,13 @@
                 </div>
             </div>
 
-            {{-- BATAS WAKTU PENGAJUAN & ESTIMASI TIBA --}}
-            <div class="grid gap-3 rounded-xl border p-4 {{ $jadwal['is_lewat_cutoff'] ? 'border-amber-300 bg-amber-50' : 'border-blue-200 bg-blue-50' }}">
-                @if ($jadwal['is_lewat_cutoff'])
-                    <div class="flex gap-3 text-xs text-amber-800">
-                        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
-                        <p><b>Pengajuan melewati batas tanggal {{ str_pad($cutoffDay, 2, '0', STR_PAD_LEFT) }}.</b> E-PO akan otomatis masuk jadwal keberangkatan gelombang bulan berikutnya.</p>
-                    </div>
-                @else
-                    <div class="flex gap-3 text-xs text-blue-800">
-                        <i class="fa-solid fa-circle-check mt-0.5"></i>
-                        <p><b>Pengajuan masih dalam cutoff gelombang tanggal {{ str_pad($cutoffDay, 2, '0', STR_PAD_LEFT) }}.</b> E-PO masuk jadwal keberangkatan bulan berjalan.</p>
-                    </div>
+            {{-- WAKTU PENGAJUAN DAN ETA --}}
+            <div class="grid gap-2 rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900">
+                <p><b>Tidak ada cutoff tanggal tertentu.</b> E-PO dapat diajukan kapan pun selama Forecast sudah disetujui, masih dalam jendela target 2–3 bulan, dan kuota mencukupi.</p>
+                @if ($forecast)
+                    <p><b>Target kedatangan:</b> {{ $tanggalEpo($forecast->periode, 'F Y') }} (sesuai periode Forecast).</p>
                 @endif
-                <div class="grid gap-3 sm:grid-cols-2">
-                    <div class="rounded-lg border border-white/70 bg-white/70 p-3">
-                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Target Gelombang Keberangkatan</p>
-                        <p class="mt-1 text-sm font-extrabold text-slate-900">{{ $tanggalEpo($jadwal['gelombang_kirim'], 'd F Y') }}</p>
-                    </div>
-                    <div class="rounded-lg border border-white/70 bg-white/70 p-3">
-                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Perkiraan Barang Tiba di Gudang (ETA)</p>
-                        <p class="mt-1 text-sm font-extrabold text-slate-900">
-                            {{ $tanggalEpo($jadwal['eta_min'], 'd F Y') }} - {{ $tanggalEpo($jadwal['eta_max'], 'd F Y') }}
-                        </p>
-                        <p class="mt-1 text-[10px] text-slate-500">Estimasi lead time 60-75 hari setelah gelombang pengiriman</p>
-                    </div>
-                </div>
-                @if ($jadwal['keterangan_target'])
-                    <div class="rounded-lg border px-3 py-2 text-xs {{ $jadwal['target_sesuai'] ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700' }}">
-                        <i class="fa-solid {{ $jadwal['target_sesuai'] ? 'fa-circle-check' : 'fa-triangle-exclamation' }} mr-1"></i>
-                        {{ $jadwal['keterangan_target'] }}
-                    </div>
-                @endif
+                <p>ETA awal dan ETA terkini yang sebenarnya ditetapkan Logistik saat booking kontainer, lalu dipantau pada Monitoring Pengiriman. ETA awal harus berada di bulan target Forecast.</p>
             </div>
 
             <div class="flex flex-wrap justify-end gap-3">

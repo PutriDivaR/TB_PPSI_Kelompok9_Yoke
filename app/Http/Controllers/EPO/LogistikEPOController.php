@@ -42,12 +42,6 @@ class LogistikEPOController extends Controller
 
     private const KAPASITAS_BULANAN_KARTON = EpoService::KAPASITAS_BULANAN_KARTON;
 
-    private const CUTOFF_DAY = EpoService::CUTOFF_DAY;
-
-    private const LEAD_TIME_MIN_DAYS = 60;
-
-    private const LEAD_TIME_MAX_DAYS = 75;
-
     private const PABRIK = [
         'nama' => 'PT Yoke Food Industries Indonesia',
         'alamat' => 'Kawasan Industri Jababeka Blok F-12, Cikarang, Bekasi, Jawa Barat 17530',
@@ -218,14 +212,12 @@ class LogistikEPOController extends Controller
         abort_if($po->status === self::STATUS_DRAFT, 404);
         $po->load(['forecast.distributor.wilayah', 'forecast.distributor.penggunaRecord', 'forecast.detailForecastRecords', 'forecast.purchaseOrderRecords.detailPoRecordsAsPo', 'detailPoRecordsAsPo.produk', 'penyetuju', 'pengirimanRecordsAsPo']);
         $pemeriksaan = $this->pemeriksaan($po);
-        $jadwal = $this->jadwalGelombang($po->tanggal_pengajuan, $po, $po->forecast->periode);
 
         return view('pages.e-po.logistik.verifikasi-epo', $this->helperTampilan() + [
             'po' => $po, 'dok' => $this->dokumenPo($po), 'pemeriksaan' => $pemeriksaan,
             'semuaLolos' => collect($pemeriksaan)->every(fn ($p) => $p['lolos']),
             'pabrik' => self::PABRIK,
             'bisaDisetujui' => in_array($po->status, [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES], true),
-            'jadwal' => $jadwal,
         ]);
     }
 
@@ -278,52 +270,6 @@ class LogistikEPOController extends Controller
     // ------------------------------------------------------------------
     // Helper privat
     // ------------------------------------------------------------------
-    /**
-     * @return array{is_lewat_cutoff: bool, gelombang_kirim: CarbonImmutable, eta_min: CarbonImmutable, eta_max: CarbonImmutable}
-     */
-    private function jadwalGelombang(?CarbonInterface $tanggalAcuan = null, ?PurchaseOrder $po = null, ?CarbonInterface $periodeTarget = null): array
-    {
-        $acuan = CarbonImmutable::instance($tanggalAcuan ? CarbonImmutable::parse($tanggalAcuan) : now());
-        $isLewatCutoff = $acuan->day > self::CUTOFF_DAY;
-        $gelombang = $acuan->startOfMonth()->setDay(self::CUTOFF_DAY);
-
-        if ($isLewatCutoff) {
-            $gelombang = $gelombang->addMonthNoOverflow();
-        }
-
-        $etaMin = $gelombang->addDays(self::LEAD_TIME_MIN_DAYS);
-        $etaMax = $gelombang->addDays(self::LEAD_TIME_MAX_DAYS);
-
-        if ($po && $po->relationLoaded('pengirimanRecordsAsPo')) {
-            $pengiriman = $po->pengirimanRecordsAsPo->sortByDesc('id_pengiriman')->first();
-            if ($pengiriman?->eta_awal) {
-                $etaMin = CarbonImmutable::instance($pengiriman->eta_awal);
-            }
-            if ($pengiriman?->eta_terkini) {
-                $etaMax = CarbonImmutable::instance($pengiriman->eta_terkini);
-            }
-        }
-
-        $targetSesuai = true;
-        $keteranganTarget = null;
-        if ($periodeTarget) {
-            $target = CarbonImmutable::instance($periodeTarget)->startOfMonth();
-            $targetSesuai = $etaMax->startOfMonth()->lessThanOrEqualTo($target->endOfMonth());
-            $keteranganTarget = $targetSesuai
-                ? 'Estimasi kedatangan masih berada pada periode target.'
-                : 'Estimasi kedatangan melewati periode target '.$target->locale('id')->translatedFormat('F Y').'.';
-        }
-
-        return [
-            'is_lewat_cutoff' => $isLewatCutoff,
-            'gelombang_kirim' => $gelombang,
-            'eta_min' => $etaMin,
-            'eta_max' => $etaMax,
-            'target_sesuai' => $targetSesuai,
-            'keterangan_target' => $keteranganTarget,
-        ];
-    }
-
     private function helperTampilan(): array
     {
         return ['badge' => $this->badge(...)];

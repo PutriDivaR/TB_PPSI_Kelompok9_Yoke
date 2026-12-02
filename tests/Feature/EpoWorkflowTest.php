@@ -14,6 +14,7 @@ use App\Models\PurchaseOrder;
 use App\Models\SellOut;
 use App\Models\StokGudang;
 use App\Models\TahunFiskal;
+use App\Services\EpoService;
 use Carbon\CarbonImmutable;
 use Tests\Concerns\MembangunSkemaYoke;
 use Tests\TestCase;
@@ -35,6 +36,17 @@ class EpoWorkflowTest extends TestCase
         $this->bongkarSkemaYoke();
         $this->travelBack();
         parent::tearDown();
+    }
+
+    public function test_forecast_and_po_windows_do_not_change_at_a_day_cutoff(): void
+    {
+        $beforeFormerCutoff = CarbonImmutable::parse('2026-11-15');
+        $afterFormerCutoff = CarbonImmutable::parse('2026-11-16');
+
+        $this->assertSame('2027-01-01', EpoService::periodeMinimumForecast($beforeFormerCutoff)->toDateString());
+        $this->assertSame('2027-01-01', EpoService::periodeMinimumForecast($afterFormerCutoff)->toDateString());
+        $this->assertSame('2027-02-01', EpoService::periodeMaximumEpo($beforeFormerCutoff)->toDateString());
+        $this->assertSame('2027-02-01', EpoService::periodeMaximumEpo($afterFormerCutoff)->toDateString());
     }
 
     public function test_forecast_api_rejects_approved_quantity_above_the_distributor_request(): void
@@ -223,15 +235,15 @@ class EpoWorkflowTest extends TestCase
             ->count());
     }
 
-    public function test_api_recommendations_match_weighted_carton_calculation_used_by_the_web_form(): void
+    public function test_api_forecast_baseline_uses_seasonal_history_without_subtracting_distributor_stock(): void
     {
         $distributor = Distributor::factory()->create();
         $user = $this->buatPengguna('Distributor', $distributor);
         $product = Produk::factory()->create();
         foreach ([
-            ['tanggal' => '2025-12-15', 'jumlah' => 100],
-            ['tanggal' => '2026-01-15', 'jumlah' => 200],
+            ['tanggal' => '2025-02-15', 'jumlah' => 100],
             ['tanggal' => '2026-02-15', 'jumlah' => 300],
+            ['tanggal' => '2026-11-15', 'jumlah' => 900],
         ] as $sale) {
             SellOut::factory()->create([
                 'id_distributor' => $distributor->id_distributor,
@@ -244,15 +256,68 @@ class EpoWorkflowTest extends TestCase
             'id_distributor' => $distributor->id_distributor,
             'id_produk' => $product->id_produk,
             'periode' => '2026-02-28',
-            'stok_fisik' => 100,
-            'stok_layak_jual' => 100,
+            'stok_fisik' => 800,
+            'stok_layak_jual' => 800,
+        ]);
+        StokGudang::factory()->create([
+            'id_distributor' => $distributor->id_distributor,
+            'id_produk' => $product->id_produk,
+            'periode' => '2026-11-20',
+            'stok_fisik' => 6000,
+            'stok_layak_jual' => 5660,
         ]);
 
         $this->actingAs($user)->getJson('/api/v1/forecasts/recommendations?periode=2027-02')
             ->assertOk()
             ->assertJsonPath('data.items.0.id_produk', $product->id_produk)
-            ->assertJsonPath('data.items.0.rata_rata_sell_out', 233.3)
-            ->assertJsonPath('data.items.0.rekomendasi', 157);
+            ->assertJsonPath('data.items.0.rata_rata_sell_out', 220)
+            ->assertJsonPath('data.items.0.stok_layak_jual', 5660)
+            ->assertJsonPath('data.items.0.rekomendasi', 220)
+            ->assertJsonPath('data.items.0.sumber_forecast', 'Histori cabang pada bulan musiman');
+    }
+
+    public function test_new_distributor_uses_median_peer_sku_history_when_it_has_no_sales(): void
+    {
+        $newDistributor = Distributor::factory()->create();
+        $user = $this->buatPengguna('Distributor', $newDistributor);
+        $product = Produk::factory()->create();
+        $peerOne = Distributor::factory()->create();
+        $peerTwo = Distributor::factory()->create();
+
+        foreach ([
+            [$peerOne, '2026-10-10', 500],
+            [$peerOne, '2026-11-10', 800],
+            [$peerTwo, '2026-10-10', 300],
+            [$peerTwo, '2026-11-10', 500],
+        ] as [$peer, $date, $quantity]) {
+            SellOut::factory()->create([
+                'id_distributor' => $peer->id_distributor,
+                'id_produk' => $product->id_produk,
+                'tanggal' => $date,
+                'jumlah' => $quantity,
+            ]);
+        }
+
+        $this->actingAs($user)->getJson('/api/v1/forecasts/recommendations?periode=2027-02')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.rata_rata_sell_out', 566.7)
+            ->assertJsonPath('data.items.0.stok_layak_jual', null)
+            ->assertJsonPath('data.items.0.rekomendasi', 567)
+            ->assertJsonPath('data.items.0.sumber_forecast', 'Median histori SKU distributor pembanding')
+            ->assertJsonPath('data.items.0.status_stok', 'Belum ada laporan stok');
+    }
+
+    public function test_sku_without_network_history_is_marked_for_manual_forecast_input(): void
+    {
+        $distributor = Distributor::factory()->create();
+        $user = $this->buatPengguna('Distributor', $distributor);
+        Produk::factory()->create();
+
+        $this->actingAs($user)->getJson('/api/v1/forecasts/recommendations?periode=2027-02')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.rata_rata_sell_out', null)
+            ->assertJsonPath('data.items.0.rekomendasi', null)
+            ->assertJsonPath('data.items.0.sumber_forecast', 'Belum ada histori; perlu input manual');
     }
 
     /**

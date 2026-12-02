@@ -59,6 +59,7 @@
         $bp = $badge($po->status, 'po');
         $disetujui = $po->status === 'Disetujui';
         $bisaBatal = $po->status === 'Diajukan';
+        $pengirimanTerakhir = $po->pengirimanRecordsAsPo->sortByDesc('id_pengiriman')->first();
     @endphp
 
     <div class="print-hidden grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -129,10 +130,18 @@
                     <div>
                         <p class="mb-1 text-[10px] font-bold uppercase text-slate-500">Informasi Logistik &amp; Pembayaran</p>
                         <dl class="space-y-1">
-                            <div class="flex justify-between gap-4"><dt class="text-slate-500">Periode Forecast</dt><dd class="font-semibold">{{ $tanggalEpo($po->forecast->periode, 'F Y') }}</dd></div>
+                            <div class="flex justify-between gap-4"><dt class="text-slate-500">Target Kedatangan Forecast</dt><dd class="font-semibold">{{ $tanggalEpo($po->forecast->periode, 'F Y') }}</dd></div>
                             <div class="flex justify-between gap-4"><dt class="text-slate-500">Asal Pengiriman</dt><dd class="font-semibold">{{ $pabrik['plant'] }}</dd></div>
-                            <div class="flex justify-between gap-4"><dt class="text-slate-500">Gelombang Keberangkatan</dt><dd class="font-semibold">{{ $tanggalEpo($dok['jadwal']['gelombang_kirim'], 'd F Y') }}</dd></div>
-                            <div class="flex justify-between gap-4"><dt class="text-slate-500">Estimasi Tiba (ETA)</dt><dd class="font-semibold">{{ $tanggalEpo($dok['jadwal']['eta_min'], 'd F Y') }} - {{ $tanggalEpo($dok['jadwal']['eta_max'], 'd F Y') }}</dd></div>
+                            <div class="flex justify-between gap-4">
+                                <dt class="text-slate-500">ETA dari Monitoring</dt>
+                                <dd class="font-semibold">
+                                    @if ($pengirimanTerakhir)
+                                        {{ $tanggalEpo($pengirimanTerakhir->eta_awal, 'd F Y') }} / {{ $tanggalEpo($pengirimanTerakhir->eta_terkini, 'd F Y') }}
+                                    @else
+                                        Belum dibooking
+                                    @endif
+                                </dd>
+                            </div>
                             <div class="flex justify-between gap-4"><dt class="text-slate-500">Termin Pembayaran</dt><dd class="font-semibold">{{ $pabrik['termin'] }}</dd></div>
                             <div class="flex justify-between gap-4"><dt class="text-slate-500">Nomor PO (Kode SAP)</dt><dd class="font-bold text-red-600">{{ $po->nomor_po }}</dd></div>
                         </dl>

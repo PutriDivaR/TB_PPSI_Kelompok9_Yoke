@@ -52,13 +52,7 @@ class DistributorEPOController extends Controller
 
     private const ROLLING_PLANNING_MAX_MONTHS = EpoService::ROLLING_PLANNING_MAX_MONTHS;
 
-    private const CUTOFF_DAY = EpoService::CUTOFF_DAY;
-
     private const BULAN_RIWAYAT_PENJUALAN = EpoService::BULAN_RIWAYAT_PENJUALAN;
-
-    private const LEAD_TIME_MIN_DAYS = 60;
-
-    private const LEAD_TIME_MAX_DAYS = 75;
 
     private const AWALAN_PO = 'PO-YFI';
 
@@ -81,7 +75,6 @@ class DistributorEPOController extends Controller
         $request->validate(['periode' => ['nullable', 'date_format:Y-m']]);
         $distributor = $konteks['distributor'];
         $periode = $this->periodeTarget($request->query('periode'));
-        $tenggat = $this->tenggatPengajuan($periode);
         $bisaMengajukanPeriode = $periode->greaterThanOrEqualTo($this->periodeMinimumForecast())
             && $periode->lessThanOrEqualTo($this->periodeMaximumForecast());
 
@@ -126,8 +119,6 @@ class DistributorEPOController extends Controller
 
         return view('pages.e-po.distributor.hitung-forecast', $konteks + $this->helperTampilan() + [
             'periode' => $periode,
-            'tenggat' => $tenggat,
-            'hariSisa' => (int) now()->startOfDay()->diffInDays($tenggat->startOfDay(), false),
             'forecastTarget' => $forecastTarget,
             'riwayat' => $riwayat,
             'riwayatEpo' => $riwayatEpo,
@@ -173,12 +164,13 @@ class DistributorEPOController extends Controller
                 'kategori' => $produk->kategori, 'harga' => (float) $produk->harga,
                 'gambar' => $produk->url_gambar,
                 'rata_rata' => $rek['rata_rata'], 'stok' => $rek['stok_layak_jual'], 'rekomendasi' => $rek['karton'],
+                'sumber_forecast' => $rek['sumber_forecast'], 'status_stok' => $rek['status_stok'],
                 'usulan' => (int) ($usulanLama[$produk->id_produk] ?? $tersimpan[$produk->id_produk]->jumlah_karton ?? 0),
             ];
         })->values();
 
         return view('pages.e-po.distributor.ajukan-forecast', $konteks + $this->helperTampilan() + [
-            'periode' => $periode, 'tenggat' => $this->tenggatPengajuan($periode),
+            'periode' => $periode,
             'forecast' => $forecast, 'editable' => $editable, 'baris' => $baris,
             'bisaDibatalkan' => $forecast && in_array($forecast->status, [self::STATUS_DRAFT, self::STATUS_DIAJUKAN], true) && $forecast->purchaseOrderRecords->isEmpty(),
             'kapasitas' => self::KAPASITAS_BULANAN_KARTON, 'jumlahBulan' => self::BULAN_RIWAYAT_PENJUALAN,
@@ -205,7 +197,7 @@ class DistributorEPOController extends Controller
 
         $periode = $this->periodeTarget($nilai['periode']);
         if ($periode->lessThan($this->periodeMinimumForecast()) || $periode->greaterThan($this->periodeMaximumForecast())) {
-            throw ValidationException::withMessages(['periode' => 'Forecast hanya boleh ditujukan '.$this->tanggal($this->periodeMinimumForecast(), 'F Y').' sampai '.$this->tanggal($this->periodeMaximumForecast(), 'F Y').' dalam horizon perencanaan 5 bulan ke depan.']);
+            throw ValidationException::withMessages(['periode' => 'Forecast hanya boleh ditujukan '.$this->tanggal($this->periodeMinimumForecast(), 'F Y').' sampai '.$this->tanggal($this->periodeMaximumForecast(), 'F Y').' dalam horizon perencanaan 2–7 bulan ke depan.']);
         }
         $tahunFiskal = $this->tahunFiskalUntuk($periode);
         if (! $tahunFiskal) {
@@ -337,8 +329,6 @@ class DistributorEPOController extends Controller
             'forecast' => $forecast, 'draft' => $draft, 'katalog' => $katalog, 'keranjang' => $keranjang,
             'minimumOrder' => self::MINIMUM_ORDER_KARTON, 'kartonPerKontainer' => self::KARTON_PER_KONTAINER,
             'pabrik' => self::PABRIK,
-            'jadwal' => $this->jadwalGelombang(now(), null, $forecast?->periode),
-            'cutoffDay' => self::CUTOFF_DAY,
             'daftarForecastEpo' => $daftarForecastEpo,
         ]);
     }
@@ -526,13 +516,6 @@ class DistributorEPOController extends Controller
         return $this->periodeMinimumForecast();
     }
 
-    private function tenggatPengajuan(CarbonImmutable $periode): CarbonImmutable
-    {
-        $bulanCutoff = $periode->subMonthsNoOverflow(EpoService::LEAD_TIME_MIN_MONTHS)->startOfMonth();
-
-        return $bulanCutoff->setDay(min(self::CUTOFF_DAY, $bulanCutoff->daysInMonth))->setTime(17, 0);
-    }
-
     private function periodeMinimumForecast(): CarbonImmutable
     {
         return EpoService::periodeMinimumForecast();
@@ -555,10 +538,10 @@ class DistributorEPOController extends Controller
     }
 
     /**
-     * Rekomendasi (karton) = rata-rata Sell-Out tertimbang {bulan lama x1, x2, bulan terbaru x3}
-     * + stok pengaman, - stok layak jual terbaru.
+     * Prefer same-month seasonal history, then recent weighted history, then peer SKU history.
+     * The baseline is estimated sell-out; distributor stock is informational only.
      *
-     * @return Collection<int, array{rata_rata: float, stok_layak_jual: int, karton: int}>
+     * @return Collection<int, array{rata_rata: float|null, stok_layak_jual: int|null, karton: int|null, sumber_forecast: string, status_stok: string}>
      */
     private function rekomendasi(int $idDistributor, CarbonImmutable $periodeTarget): Collection
     {
@@ -567,56 +550,9 @@ class DistributorEPOController extends Controller
                 'rata_rata' => $item['rata_rata_sell_out'],
                 'stok_layak_jual' => $item['stok_layak_jual'],
                 'karton' => $item['rekomendasi'],
+                'sumber_forecast' => $item['sumber_forecast'],
+                'status_stok' => $item['status_stok'],
             ]]);
-    }
-
-    /**
-     * Jadwal gelombang dan estimasi tiba didasarkan pada tanggal pengajuan E-PO.
-     * Tidak ada kolom tambahan: informasi ini dihitung dari konfigurasi modul.
-     *
-     * @return array{is_lewat_cutoff: bool, gelombang_kirim: CarbonImmutable, eta_min: CarbonImmutable, eta_max: CarbonImmutable}
-     */
-    private function jadwalGelombang(?CarbonInterface $tanggalAcuan = null, ?PurchaseOrder $po = null, ?CarbonInterface $periodeTarget = null): array
-    {
-        $acuan = CarbonImmutable::instance($tanggalAcuan ? CarbonImmutable::parse($tanggalAcuan) : now());
-        $isLewatCutoff = $acuan->day > self::CUTOFF_DAY;
-        $gelombang = $acuan->startOfMonth()->setDay(self::CUTOFF_DAY);
-
-        if ($isLewatCutoff) {
-            $gelombang = $gelombang->addMonthNoOverflow();
-        }
-
-        $etaMin = $gelombang->addDays(self::LEAD_TIME_MIN_DAYS);
-        $etaMax = $gelombang->addDays(self::LEAD_TIME_MAX_DAYS);
-
-        if ($po && $po->relationLoaded('pengirimanRecordsAsPo')) {
-            $pengiriman = $po->pengirimanRecordsAsPo->sortByDesc('id_pengiriman')->first();
-            if ($pengiriman?->eta_awal) {
-                $etaMin = CarbonImmutable::instance($pengiriman->eta_awal);
-            }
-            if ($pengiriman?->eta_terkini) {
-                $etaMax = CarbonImmutable::instance($pengiriman->eta_terkini);
-            }
-        }
-
-        $targetSesuai = true;
-        $keteranganTarget = null;
-        if ($periodeTarget) {
-            $target = CarbonImmutable::instance($periodeTarget)->startOfMonth();
-            $targetSesuai = $etaMax->startOfMonth()->lessThanOrEqualTo($target->endOfMonth());
-            $keteranganTarget = $targetSesuai
-                ? 'Estimasi kedatangan masih berada pada periode target.'
-                : 'Estimasi kedatangan melewati periode target '.$target->locale('id')->translatedFormat('F Y').'. Forecast perlu dipindah ke periode berikutnya.';
-        }
-
-        return [
-            'is_lewat_cutoff' => $isLewatCutoff,
-            'gelombang_kirim' => $gelombang,
-            'eta_min' => $etaMin,
-            'eta_max' => $etaMax,
-            'target_sesuai' => $targetSesuai,
-            'keterangan_target' => $keteranganTarget,
-        ];
     }
 
     /** @return array{rows: list<array<string, mixed>>, total_karton: int, total_kontainer: float, total_nilai: float, kode_verifikasi: ?string} */
@@ -629,12 +565,10 @@ class DistributorEPOController extends Controller
             'gambar' => $detail->produk->url_gambar,
         ]);
         $totalKarton = (int) $rows->sum('karton');
-        $jadwal = $this->jadwalGelombang($po->tanggal_pengajuan, $po, $po->forecast->periode);
 
         return [
             'rows' => $rows->all(), 'total_karton' => $totalKarton,
             'total_kontainer' => $totalKarton / self::KARTON_PER_KONTAINER, 'total_nilai' => (float) $rows->sum('subtotal'),
-            'jadwal' => $jadwal,
             'kode_verifikasi' => $po->status === self::STATUS_DISETUJUI
                 ? implode('-', str_split(strtoupper(substr(hash('sha256', $po->nomor_po.'|'.$po->id_po.'|'.$po->tanggal_disetujui), 0, 12)), 4))
                 : null,

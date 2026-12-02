@@ -62,11 +62,11 @@
             <p class="mt-1 text-sm text-slate-600">
                 Sistem menghitung kebutuhan dalam <b>karton</b> dari histori Sell-Out {{ $jumlahBulan ?? 3 }} bulan terakhir
                 sebagai baseline untuk <b>Target Kedatangan {{ $tanggalEpo($periode, 'F Y') }}</b>. Forecast dibuat terpisah per bulan
-                dalam horizon perencanaan 5 bulan ke depan.
+                dalam horizon perencanaan 2–7 bulan ke depan.
             </p>
             @if (! $bisaMengajukanPeriode)
                 <p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                    Periode ini tidak lagi dapat dijadikan Forecast baru karena cutoff 15 dan lead time 2–3 bulan. Gunakan periode 2–3 bulan mendatang atau buka riwayat melalui tab di bawah.
+                    Periode ini berada di luar horizon Forecast yang dapat diajukan saat ini. Pilih target dalam rentang 2–7 bulan ke depan atau buka riwayat melalui tab di bawah.
                 </p>
             @endif
             <div class="mt-4 flex flex-wrap gap-3">
@@ -99,7 +99,7 @@
         </div>
         <form method="GET" action="{{ route('e-po.distributor.hitung-forecast') }}" class="w-full max-w-xs rounded-xl border border-slate-200 p-4">
             <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pilih Target Kedatangan</p>
-            <p class="mt-0.5 text-[11px] text-slate-500">Forecast dapat direncanakan hingga 5 bulan ke depan. Bulan lama tetap tersedia untuk melihat riwayat.</p>
+            <p class="mt-0.5 text-[11px] text-slate-500">Forecast dapat direncanakan 2–7 bulan ke depan. Bulan lama tetap tersedia untuk melihat riwayat.</p>
             <select name="periode" onchange="this.form.submit()" class="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                 <optgroup label="Riwayat / hanya-baca">
                 @foreach ($periodePilihan as $pilihan)
@@ -110,7 +110,7 @@
                     @endif
                 @endforeach
                 </optgroup>
-                <optgroup label="Rolling Forecast hingga 5 bulan">
+                <optgroup label="Rolling Forecast 2–7 bulan">
                 @foreach ($periodePilihan as $pilihan)
                     @if ($pilihan->greaterThanOrEqualTo($periodeMinimumForecast) && $pilihan->lessThanOrEqualTo($periodeMaximumForecast))
                     <option value="{{ $pilihan->format('Y-m') }}" @selected($pilihan->format('Y-m') === $periode->format('Y-m'))>

@@ -38,8 +38,7 @@
             <h2 class="text-xl font-bold text-slate-900">Forecast Kebutuhan Periode Mendatang</h2>
             <p class="text-xs text-slate-500">
                 Periode forecast: {{ $tanggalEpo($periode, 'F Y') }} &middot;
-                batas pengajuan {{ $tanggalEpo($tenggat, 'd M Y, H.i') }} WIB &middot;
-                1 forecast = kebutuhan 1 bulan target kedatangan; dapat direncanakan hingga 5 bulan ke depan
+                1 forecast = kebutuhan 1 bulan target kedatangan; dapat diajukan kapan pun selama target berada dalam horizon 2–7 bulan
             </p>
         </div>
         @if ($forecast)
@@ -68,9 +67,9 @@
         {{-- RINGKASAN --}}
         <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Rekomendasi Sistem</p>
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Baseline Forecast Sistem</p>
                 <p class="mt-2 text-2xl font-extrabold text-slate-900"><span x-text="fmt(totalRek)"></span> <span class="text-xs text-slate-500">Karton</span></p>
-                <p class="text-[10px] text-slate-500">Sell-Out {{ $jumlahBulan }} bln + stok pengaman</p>
+                <p class="text-[10px] text-slate-500">Prediksi sell-out; stok distributor tidak dikurangkan</p>
             </div>
             <div class="rounded-xl border border-red-200 bg-red-50 p-4 shadow-sm">
                 <p class="text-[10px] font-bold uppercase tracking-wider text-red-600">Total Usulan Distributor</p>
@@ -95,12 +94,13 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
                 <div>
                     <h3 class="text-sm font-bold text-slate-900">Rincian SKU Usulan Forecast <span class="ml-2 rounded bg-slate-100 px-2 py-0.5 text-[10px]">{{ count($baris) }} SKU Aktif</span></h3>
-                    <p class="text-[11px] text-slate-500">Isi hanya SKU yang dibutuhkan; SKU lain biarkan 0 (tidak ikut dikirim).</p>
+                    <p class="text-[11px] text-slate-500">Metode: bulan musiman yang sama (maks. 3 tahun), fallback histori terbaru berbobot, lalu median SKU distributor pembanding untuk akun baru. Bulan tanpa catatan tidak dianggap penjualan aktual 0.</p>
+                    <p class="text-[11px] text-slate-500">Stok di sini adalah stok distributor, hanya sebagai informasi. Usulan Anda tidak otomatis diisi baseline; klik Terapkan atau isi manual. Tanpa histori, baseline perlu input manual.</p>
                 </div>
                 @if ($editable)
                     <div class="flex gap-2">
                         <button type="button" @click="pakaiSemua()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">
-                            <i class="fa-solid fa-wand-magic-sparkles mr-1 text-red-600"></i>Terapkan Semua Rekomendasi
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1 text-red-600"></i>Terapkan Baseline ke Usulan
                         </button>
                         <button type="button" @click="kosongkan()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Kosongkan</button>
                     </div>
@@ -111,9 +111,9 @@
                     <tr>
                         <th class="px-4 py-3 text-left">Kode SKU</th>
                         <th class="px-4 py-3 text-left">Nama Produk</th>
-                        <th class="px-4 py-3 text-right">Sell-Out / Bln</th>
-                        <th class="px-4 py-3 text-right">Stok Layak Jual</th>
-                        <th class="px-4 py-3 text-right">Rekomendasi</th>
+                        <th class="px-4 py-3 text-right">Prediksi Sell-Out / Bln</th>
+                        <th class="px-4 py-3 text-right">Stok Distributor</th>
+                        <th class="px-4 py-3 text-right">Baseline Sistem (Karton)</th>
                         <th class="px-4 py-3 text-center">Usulan (Karton)</th>
                         <th class="px-4 py-3 text-right">Estimasi Nilai</th>
                     </tr>
@@ -138,11 +138,17 @@
                                     </div>
                                 </div>
                             </td>
-                            <td class="px-4 py-3 text-right text-slate-600" x-text="fmt(r.rata_rata)"></td>
-                            <td class="px-4 py-3 text-right text-slate-600" x-text="fmt(r.stok)"></td>
+                            <td class="px-4 py-3 text-right text-slate-600">
+                                <span x-text="r.rata_rata === null ? '—' : fmt(r.rata_rata)"></span>
+                                <p class="mt-0.5 text-[9px] text-slate-400" x-text="r.sumber_forecast"></p>
+                            </td>
+                            <td class="px-4 py-3 text-right text-slate-600">
+                                <span x-text="r.stok === null ? 'Belum dilaporkan' : fmt(r.stok)"></span>
+                                <p class="mt-0.5 text-[9px] text-slate-400" x-text="r.status_stok"></p>
+                            </td>
                             <td class="px-4 py-3 text-right">
-                                <span class="font-semibold" x-text="fmt(r.rekomendasi)"></span>
-                                <button type="button" x-show="editable && r.rekomendasi > 0" @click="r.usulan = r.rekomendasi" class="ml-1 rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-red-600 hover:bg-red-50">pakai</button>
+                                <span class="font-semibold" x-text="r.rekomendasi === null ? 'Perlu input manual' : fmt(r.rekomendasi)"></span>
+                                <button type="button" x-show="editable && r.rekomendasi !== null" @click="r.usulan = r.rekomendasi" class="ml-1 rounded border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-red-600 hover:bg-red-50">pakai</button>
                             </td>
                             <td class="px-4 py-3">
                                 <div class="flex items-center justify-center gap-1">
@@ -205,9 +211,9 @@
             fmt(n) { return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0)); },
             fmt2(n) { return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(n) || 0); },
             step(r, d) { r.usulan = Math.max(0, Number(r.usulan || 0) + d); },
-            pakaiSemua() { this.rows.forEach(r => { r.usulan = r.rekomendasi; }); },
+            pakaiSemua() { this.rows.forEach(r => { if (r.rekomendasi !== null) r.usulan = r.rekomendasi; }); },
             kosongkan() { this.rows.forEach(r => { r.usulan = 0; }); },
-            get totalRek() { return this.rows.reduce((a, r) => a + r.rekomendasi, 0); },
+            get totalRek() { return this.rows.reduce((a, r) => a + (r.rekomendasi === null ? 0 : r.rekomendasi), 0); },
             get total() { return this.rows.reduce((a, r) => a + Number(r.usulan || 0), 0); },
             get terisi() { return this.rows.filter(r => Number(r.usulan || 0) > 0).length; },
             get nilai() { return this.rows.reduce((a, r) => a + Number(r.usulan || 0) * r.harga, 0); },
