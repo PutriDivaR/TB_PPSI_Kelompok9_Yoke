@@ -81,7 +81,7 @@ Route::middleware('web')->prefix('v1')->name('api.v1.')->group(function (): void
             Route::post('/{shipment}/milestones', [ShipmentController::class, 'storeMilestone'])
                 ->middleware('role:logistik pusat')->whereNumber('shipment')->name('milestones.store');
             Route::post('/{shipment}/receipt', [ShipmentController::class, 'storeReceipt'])
-                ->middleware('role:distributor,logistik pusat')->whereNumber('shipment')->name('receipt.store');
+                ->middleware('role:distributor')->whereNumber('shipment')->name('receipt.store');
         });
 
         Route::prefix('claims')->name('claims.')->group(function (): void {

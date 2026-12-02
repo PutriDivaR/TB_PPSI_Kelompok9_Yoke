@@ -570,6 +570,18 @@
                             @endforeach
                         </div>
 
+                        <div x-show="selectedMilestone === 'Muat di Pelabuhan Asal'" x-cloak class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                            <p class="sm:col-span-2 text-xs text-amber-900">Saat barang berangkat dari pabrik, isi dokumen Sell-In. Tanggalnya mengikuti waktu kejadian di atas.</p>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor invoice</label>
+                                <input name="nomor_invoice" maxlength="60" :required="selectedMilestone === 'Muat di Pelabuhan Asal'" value="{{ old('nomor_invoice') }}" class="w-full text-xs rounded-lg border-slate-300 py-2 px-3" placeholder="Nomor invoice">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor DO</label>
+                                <input name="nomor_do" maxlength="60" :required="selectedMilestone === 'Muat di Pelabuhan Asal'" value="{{ old('nomor_do') }}" class="w-full text-xs rounded-lg border-slate-300 py-2 px-3" placeholder="Nomor delivery order">
+                            </div>
+                        </div>
+
                         @if($maxUrutan == 6)
                             <div class="mt-3 p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-3">
                                 <i class="fa-solid fa-clock-rotate-left text-amber-600 text-lg mt-0.5"></i>

@@ -34,19 +34,23 @@
         </form>
 
         <div class="grid gap-4 md:grid-cols-3">
-            <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-IN</p><p id="total-sell-in" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton dikirim dari pabrik</p></article>
+            <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-IN</p><p id="total-sell-in" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton dikirim dari pabrik kepada distributor</p></article>
             <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-OUT</p><p id="total-sell-out" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton terjual distributor</p></article>
             <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">CAKUPAN</p><p id="total-coverage" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Produk · distributor</p></article>
         </div>
 
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
             <div class="border-b border-slate-100 p-5"><h2 class="text-sm font-bold">Tren bulanan</h2><p class="mt-1 text-xs text-slate-500">Jumlah Sell-In dan Sell-Out berdasarkan rentang filter.</p></div>
+            <div class="p-5">
+                <svg id="trend-chart" viewBox="0 0 760 260" class="h-64 w-full" role="img" aria-label="Grafik tren bulanan Sell-In dan Sell-Out"></svg>
+                <div class="mt-3 flex flex-wrap gap-5 text-xs text-slate-600"><span class="inline-flex items-center gap-2"><i class="h-3 w-3 rounded-sm bg-red-600"></i>Sell-In</span><span class="inline-flex items-center gap-2"><i class="h-3 w-3 rounded-sm bg-sky-600"></i>Sell-Out</span></div>
+            </div>
             <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-5 py-3">Bulan</th><th class="px-5 py-3">Sell-In (karton)</th><th class="px-5 py-3">Sell-Out (karton)</th></tr></thead><tbody id="trend-body" class="divide-y divide-slate-100"></tbody></table></div>
         </section>
 
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div class="border-b border-slate-100 p-5"><h2 class="text-sm font-bold">Rekonsiliasi per Distributor & Produk</h2><p class="mt-1 text-xs text-slate-500">Rekonsiliasi memerlukan saldo awal dan snapshot stok pada tanggal akhir periode.</p></div>
-            <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-4 py-3">Distributor / SKU</th><th class="px-4 py-3">Sell-In</th><th class="px-4 py-3">Sell-Out</th><th class="px-4 py-3">Stok fisik</th><th class="px-4 py-3">Layak jual</th><th class="px-4 py-3">Tanggal stok</th><th class="px-4 py-3">Ekspektasi</th><th class="px-4 py-3">Selisih</th><th class="px-4 py-3">Status</th></tr></thead><tbody id="summary-body" class="divide-y divide-slate-100"></tbody></table></div>
+            <div class="border-b border-slate-100 p-5"><h2 class="text-sm font-bold">Rekonsiliasi per Distributor & Produk</h2><p class="mt-1 text-xs text-slate-500">Selisih stok layak jual ditandai untuk ditinjau SAM sesuai kebutuhan A2.</p></div>
+            <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-4 py-3">Distributor / SKU</th><th class="px-4 py-3">Sell-In</th><th class="px-4 py-3">Sell-Out</th><th class="px-4 py-3">Stok fisik</th><th class="px-4 py-3">Layak jual</th><th class="px-4 py-3">Tanggal stok</th><th class="px-4 py-3">Ekspektasi layak jual</th><th class="px-4 py-3">Selisih</th><th class="px-4 py-3">Status</th></tr></thead><tbody id="summary-body" class="divide-y divide-slate-100"></tbody></table></div>
         </section>
 
         <div id="entry-forms" class="hidden grid gap-6 xl:grid-cols-2">
@@ -127,6 +131,50 @@ document.addEventListener('DOMContentLoaded', () => {
         <td class="px-4 py-4">${number(row.sell_in)}</td><td class="px-4 py-4">${number(row.sell_out)}</td><td class="px-4 py-4">${number(row.stok_fisik)}</td><td class="px-4 py-4">${number(row.stok_layak_jual)}</td><td class="px-4 py-4">${esc(row.tanggal_stok || '—')}</td><td class="px-4 py-4">${number(row.ekspektasi_layak_jual)}</td><td class="px-4 py-4">${number(row.selisih)}</td><td class="px-4 py-4"><span class="rounded-full bg-slate-100 px-3 py-1 font-semibold">${esc(row.status)}</span></td></tr>`);
     const renderSellOut = (rows) => setRows(byId('sell-out-body'), rows, 'Belum ada transaksi Sell-Out pada filter ini.', (row) => `<tr><td class="px-5 py-4">${esc(row.tanggal)}</td><td class="px-5 py-4">${esc(row.distributor.nama)}</td><td class="px-5 py-4">${esc(row.produk.nama_produk)} <span class="text-slate-500">(${esc(row.produk.kode_sku)})</span></td><td class="px-5 py-4">${esc(row.kanal)}</td><td class="px-5 py-4">${number(row.jumlah)}</td></tr>`);
     const renderStock = (rows) => setRows(byId('stock-body'), rows, 'Belum ada snapshot stok pada filter ini.', (row) => `<tr><td class="px-5 py-4">${esc(row.periode)}</td><td class="px-5 py-4">${esc(row.distributor.nama)}</td><td class="px-5 py-4">${esc(row.produk.nama_produk)} <span class="text-slate-500">(${esc(row.produk.kode_sku)})</span></td><td class="px-5 py-4">${number(row.stok_fisik)}</td><td class="px-5 py-4">${number(row.stok_layak_jual)}</td></tr>`);
+    const renderTrendChart = (items) => {
+        const svg = byId('trend-chart');
+        const ns = 'http://www.w3.org/2000/svg';
+        svg.replaceChildren();
+        const add = (tag, attrs, value = null) => {
+            const element = document.createElementNS(ns, tag);
+            Object.entries(attrs).forEach(([key, item]) => element.setAttribute(key, String(item)));
+            if (value !== null) element.textContent = value;
+            svg.appendChild(element);
+            return element;
+        };
+        if (!items.length) {
+            add('text', { x: 380, y: 130, 'text-anchor': 'middle', fill: '#64748b', 'font-size': 14 }, 'Belum ada tren pada periode ini.');
+            return;
+        }
+
+        const width = 760, height = 260, left = 58, right = 18, top = 18, bottom = 50;
+        const plotWidth = width - left - right, plotHeight = height - top - bottom;
+        const maxValue = Math.max(1, ...items.flatMap((item) => [Number(item.sell_in) || 0, Number(item.sell_out) || 0]));
+        const step = maxValue / 4;
+        for (let tick = 0; tick <= 4; tick++) {
+            const value = step * tick;
+            const y = top + plotHeight - (value / maxValue) * plotHeight;
+            add('line', { x1: left, y1: y, x2: width - right, y2: y, stroke: '#e2e8f0', 'stroke-width': 1 });
+            add('text', { x: left - 10, y: y + 4, 'text-anchor': 'end', fill: '#64748b', 'font-size': 10 }, number(Math.round(value)));
+        }
+        const cellWidth = plotWidth / items.length;
+        const barWidth = Math.min(24, cellWidth * 0.28);
+        items.forEach((item, index) => {
+            const center = left + cellWidth * (index + 0.5);
+            const values = [
+                { value: Number(item.sell_in) || 0, x: center - barWidth - 2, color: '#dc2626', label: 'Sell-In' },
+                { value: Number(item.sell_out) || 0, x: center + 2, color: '#0284c7', label: 'Sell-Out' },
+            ];
+            values.forEach(({ value, x, color, label }) => {
+                const barHeight = (value / maxValue) * plotHeight;
+                const bar = add('rect', { x, y: top + plotHeight - barHeight, width: barWidth, height: Math.max(0, barHeight), rx: 3, fill: color });
+                const title = document.createElementNS(ns, 'title');
+                title.textContent = `${label} ${item.period}: ${number(value)} karton`;
+                bar.appendChild(title);
+            });
+            add('text', { x: center, y: height - 18, 'text-anchor': 'middle', fill: '#475569', 'font-size': 10 }, item.period);
+        });
+    };
     const renderPage = (prefix, meta, current, setPage, load) => {
         byId(`${prefix}-page`).textContent = `Halaman ${meta.current_page} dari ${meta.last_page} · ${meta.total} data`;
         byId(`${prefix}-prev`).disabled = meta.current_page <= 1;
@@ -151,6 +199,7 @@ document.addEventListener('DOMContentLoaded', () => {
         byId('total-sell-in').textContent = `${number(dashboard.data.totals.sell_in)} karton`;
         byId('total-sell-out').textContent = `${number(dashboard.data.totals.sell_out)} karton`;
         byId('total-coverage').textContent = `${dashboard.data.totals.products} · ${dashboard.data.totals.distributors}`;
+        renderTrendChart(dashboard.data.trend);
         setRows(byId('trend-body'), dashboard.data.trend, 'Belum ada tren pada periode ini.', (item) => `<tr><td class="px-5 py-3">${esc(item.period)}</td><td class="px-5 py-3">${number(item.sell_in)}</td><td class="px-5 py-3">${number(item.sell_out)}</td></tr>`);
         renderSummary(summary.data);
         renderSellOut(sellOut.data);

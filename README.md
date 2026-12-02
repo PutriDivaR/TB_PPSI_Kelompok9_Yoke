@@ -11,7 +11,7 @@ Akses ke setiap halaman dan tindakan di dalam sistem dibatasi berdasarkan peran 
 | **Autentikasi & Profil** | Semua Pengguna | Login/logout via session, pembatasan akses berbasis role, dan pembaruan profil. |
 | **Portal Admin** | Admin | Ringkasan sistem, pengelolaan pengguna, distributor, produk, tahun fiskal, dan log aktivitas. |
 | **Forecast & E-PO** | Distributor, Logistik Pusat | Penyusunan dan pengajuan forecast (karton), penetapan kuota oleh Logistik, hingga pengajuan dan persetujuan E-PO. |
-| **Monitoring Pengiriman** | Logistik Pusat, Distributor, *Role Internal* | Pembuatan jadwal, pembaruan ETA/milestone, dan pencatatan penerimaan barang. Operasi data via API. |
+| **Monitoring Pengiriman** | Logistik Pusat, Distributor; baca juga Admin dan SAM sesuai cakupan | Logistik Pusat mengelola pengiriman dan milestone. Distributor hanya melihat pengiriman perusahaannya dan mencatat penerimaan per item setelah barang tiba. |
 | **Klaim** | Distributor, SAM, Logistik Pusat | Pengajuan klaim dengan dokumen, penjadwalan kunjungan & verifikasi oleh SAM, hingga penyelesaian oleh Logistik. |
 | **Pelaporan** | Distributor, Admin, Logistik Pusat, SAM | Pencatatan sell-out, snapshot stok, dashboard tren, rekonsiliasi, riwayat periode, dan ekspor CSV. |
 | **Data Referensi** | Admin, *Role terkait* | Data pendukung (produk, distributor, role, wilayah, tahun fiskal) yang digunakan lintas modul. |
@@ -26,7 +26,8 @@ Akses ke setiap halaman dan tindakan di dalam sistem dibatasi berdasarkan peran 
 3. **Pembuatan E-PO:** Distributor membuat E-PO berdasarkan kuota yang disetujui dan saldo kuota kumulatif hingga bulan target.
 4. **Persetujuan E-PO:** Logistik Pusat memverifikasi dan menyetujui E-PO. Pesanan yang disetujui menjadi PO untuk diproses lebih lanjut.
 5. **Pengiriman:** Logistik Pusat mengelola data pengiriman yang terkait PO, termasuk ETA dan milestone perjalanan.
-6. **Penerimaan:** Distributor atau Logistik Pusat mencatat penerimaan barang sebagai penutup alur monitoring.
+6. **Sell-In:** Dicatat saat barang berangkat dari pabrik pada milestone “Muat di Pelabuhan Asal”, menggunakan jumlah terkirim serta nomor invoice dan DO.
+7. **Penerimaan:** Distributor mencatat jumlah diterima dan jumlah baik per item setelah milestone “Barang Sudah Sampai”. Penerimaan memperbarui stok gudang berdasarkan jumlah baik dan tidak mengubah Sell-In.
 
 ### 2. Penanganan Klaim
 1. Distributor mengajukan klaim dengan melampirkan dokumen/bukti pendukung.

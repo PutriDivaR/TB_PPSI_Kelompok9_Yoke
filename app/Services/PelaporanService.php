@@ -63,6 +63,8 @@ class PelaporanService
                     - $sales->filter(fn ($r) => $r->tanggal->format('Y-m-d') > $since)->sum('jumlah');
             }
             $isClosingDate = $closing && $closing->periode->format('Y-m-d') === $end;
+            // Compare expected saleable inventory with the reported saleable stock;
+            // physical stock also includes damaged units and is shown separately.
             $gap = $expected !== null && $isClosingDate ? (int) ($closing->stok_layak_jual - $expected) : null;
 
             return [
@@ -80,7 +82,11 @@ class PelaporanService
                 'tanggal_stok' => $closing?->periode->format('Y-m-d'),
                 'ekspektasi_layak_jual' => $expected,
                 'selisih' => $gap,
-                'status' => $expected === null ? 'Perlu saldo awal' : (! $isClosingDate ? 'Perlu stok akhir periode' : ($gap === 0 ? 'Sesuai' : 'Perlu pemeriksaan')),
+                'status' => $expected === null
+                    ? 'Perlu saldo awal'
+                    : (! $isClosingDate
+                        ? 'Perlu stok akhir periode'
+                        : ($gap === 0 ? 'Sesuai' : 'Perlu pemeriksaan SAM')),
             ];
         })->values();
     }

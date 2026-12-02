@@ -79,13 +79,19 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     // ==================== MODUL MONITORING PENGIRIMAN (PJ: Riski) ====================
     Route::prefix('monitoring')->name('monitoring.')->controller(MonitoringPengirimanController::class)->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::post('/store', 'store')->name('store');
-        Route::get('/detail/{id}', 'detail')->name('detail');
-        Route::get('/update/{id}', 'updateStatus')->name('update');
-        Route::post('/milestone/{id}', 'storeMilestone')->name('milestone.store');
-        Route::get('/konfirmasi/{id}', 'konfirmasi')->name('konfirmasi');
-        Route::post('/konfirmasi/{id}', 'storeKonfirmasi')->name('konfirmasi.store');
+        Route::middleware('role:admin,distributor,logistik pusat,sam')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/detail/{id}', 'detail')->whereNumber('id')->name('detail');
+        });
+        Route::middleware('role:logistik pusat')->group(function () {
+            Route::post('/store', 'store')->name('store');
+            Route::get('/update/{id}', 'updateStatus')->whereNumber('id')->name('update');
+            Route::post('/milestone/{id}', 'storeMilestone')->whereNumber('id')->name('milestone.store');
+        });
+        Route::middleware('role:distributor')->group(function () {
+            Route::get('/konfirmasi/{id}', 'konfirmasi')->whereNumber('id')->name('konfirmasi');
+            Route::post('/konfirmasi/{id}', 'storeKonfirmasi')->whereNumber('id')->name('konfirmasi.store');
+        });
     });
 
     // ==================== MODUL KLAIM & RETUR (PJ: Farhan) ====================
@@ -120,7 +126,9 @@ Route::middleware(['auth', 'active'])->group(function () {
         });
     });
 
-    Route::get('/pelaporan', [PelaporanController::class, 'index'])->name('pelaporan.index');
+    Route::get('/pelaporan', [PelaporanController::class, 'index'])
+        ->middleware('role:admin,distributor,logistik pusat,sam')
+        ->name('pelaporan.index');
     Route::get('/integrasi-database/status', [PelaporanController::class, 'databaseStatus'])->name('database.status');
 
     Route::get('/master-data', function () {

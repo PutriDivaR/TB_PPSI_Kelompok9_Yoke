@@ -28,13 +28,19 @@ class ShipmentController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
         $user = $request->user();
+        $role = mb_strtolower(trim($user->peran?->nama_peran ?? ''));
+        if ($role === 'distributor') {
+            abort_unless($user->id_distributor, 403, 'Akun distributor belum terhubung ke perusahaan.');
+        }
         $shipments = Pengiriman::query()->with([
             'po.forecast.distributor',
             'detailPengirimanRecords.detailPo.produk',
             'milestonePengirimanRecords' => fn ($query) => $query->orderBy('urutan'),
             'penerimaanBarangRecord.detailPenerimaanRecordsAsPenerimaan',
-        ])->when($user->peran->nama_peran === 'Distributor', fn ($query) => $query->whereHas(
+        ])->when($role === 'distributor', fn ($query) => $query->whereHas(
             'po.forecast', fn ($forecast) => $forecast->where('id_distributor', $user->id_distributor)
+        ))->when($role === 'sam', fn ($query) => $query->whereHas(
+            'po.forecast.distributor', fn ($distributor) => $distributor->where('id_wilayah', 1)
         ))
             ->when($request->filled('status'), fn ($query) => $query->where('status', $request->input('status')))
             ->orderByDesc('id_pengiriman')->paginate(max(1, min($request->integer('per_page', 20), 100)));
@@ -65,8 +71,6 @@ class ShipmentController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*.id_detail_po' => ['required', 'integer', 'distinct', 'exists:detail_po,id_detail_po'],
             'items.*.jumlah_dikirim' => ['required', 'integer', 'min:1', 'max:2147483647'],
-            'nomor_invoice' => ['nullable', 'string', 'max:60'],
-            'nomor_do' => ['nullable', 'string', 'max:60'],
         ]);
         $user = $request->user();
 
@@ -100,18 +104,18 @@ class ShipmentController extends Controller
                 'eta_terkini' => $values['eta_terkini'],
                 'status' => 'Dalam Pengiriman',
             ]);
+            MilestonePengiriman::query()->create([
+                'id_pengiriman' => $shipment->id_pengiriman,
+                'urutan' => 1,
+                'nama_tahap' => 'Booking Dikonfirmasi',
+                'tanggal_pembaruan' => now(),
+                'keterangan' => 'Jadwal dan nomor kontainer telah didaftarkan oleh Logistik Pusat.',
+            ]);
             foreach ($values['items'] as $item) {
-                $line = DetailPengiriman::query()->create([
+                DetailPengiriman::query()->create([
                     'id_pengiriman' => $shipment->id_pengiriman,
                     'id_detail_po' => $item['id_detail_po'],
                     'jumlah_dikirim' => $item['jumlah_dikirim'],
-                ]);
-                SellIn::query()->create([
-                    'id_detail_pengiriman' => $line->id_detail_pengiriman,
-                    'nomor_invoice' => $values['nomor_invoice'] ?? null,
-                    'nomor_do' => $values['nomor_do'] ?? null,
-                    'jumlah' => $item['jumlah_dikirim'],
-                    'tanggal' => now()->toDateString(),
                 ]);
             }
             $this->recordActivity($user, 'Monitoring', 'Catat pengiriman');
@@ -142,20 +146,52 @@ class ShipmentController extends Controller
     public function storeMilestone(Request $request, Pengiriman $shipment): JsonResponse
     {
         $values = $request->validate([
-            'nama_tahap' => ['required', 'string', 'max:150'],
+            'nama_tahap' => ['required', 'in:Booking Dikonfirmasi,Muat di Pelabuhan Asal,Dalam Perjalanan,Tiba di Pelabuhan Tujuan,Barang Diantar Jalur Darat,Barang Sudah Sampai'],
             'tanggal_pembaruan' => ['required', 'date_format:Y-m-d H:i:s'],
             'keterangan' => ['nullable', 'string'],
+            'nomor_invoice' => ['required_if:nama_tahap,Muat di Pelabuhan Asal', 'nullable', 'string', 'max:60'],
+            'nomor_do' => ['required_if:nama_tahap,Muat di Pelabuhan Asal', 'nullable', 'string', 'max:60'],
         ]);
         $milestone = DB::transaction(function () use ($shipment, $values) {
             $lockedShipment = Pengiriman::query()->whereKey($shipment->id_pengiriman)->lockForUpdate()->firstOrFail();
+            $stages = [
+                'Booking Dikonfirmasi', 'Muat di Pelabuhan Asal', 'Dalam Perjalanan',
+                'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat', 'Barang Sudah Sampai',
+            ];
             $sequence = (int) $lockedShipment->milestonePengirimanRecords()->max('urutan') + 1;
+            if (($stages[$sequence - 1] ?? null) !== $values['nama_tahap']) {
+                throw ValidationException::withMessages(['nama_tahap' => ['Tahapan pengiriman harus dicatat secara berurutan.']]);
+            }
 
-            return $lockedShipment->milestonePengirimanRecords()->create([
+            $milestone = $lockedShipment->milestonePengirimanRecords()->create([
                 'urutan' => $sequence,
                 'nama_tahap' => $values['nama_tahap'],
                 'tanggal_pembaruan' => $values['tanggal_pembaruan'],
                 'keterangan' => $values['keterangan'] ?? null,
             ]);
+
+            if ($values['nama_tahap'] === 'Muat di Pelabuhan Asal') {
+                foreach ($lockedShipment->detailPengirimanRecords as $line) {
+                    SellIn::query()->updateOrCreate(
+                        ['id_detail_pengiriman' => $line->id_detail_pengiriman],
+                        [
+                            'nomor_invoice' => $values['nomor_invoice'],
+                            'nomor_do' => $values['nomor_do'],
+                            'jumlah' => $line->jumlah_dikirim,
+                            'tanggal' => substr($values['tanggal_pembaruan'], 0, 10),
+                        ],
+                    );
+                }
+            }
+
+            if ($values['nama_tahap'] === 'Muat di Pelabuhan Asal'
+                || in_array($values['nama_tahap'], ['Dalam Perjalanan', 'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat'], true)) {
+                $lockedShipment->update(['status' => 'Dalam Perjalanan']);
+            } elseif ($values['nama_tahap'] === 'Barang Sudah Sampai') {
+                $lockedShipment->update(['status' => 'Sampai di Gudang']);
+            }
+
+            return $milestone;
         });
         $this->recordActivity($request->user(), 'Monitoring', 'Tambah milestone pengiriman');
 
@@ -204,6 +240,11 @@ class ShipmentController extends Controller
                     'tanggal_terima' => $values['tanggal_terima'],
                 ]);
             } else {
+                if ($receipt->tanggal_terima->toDateString() !== substr($values['tanggal_terima'], 0, 10)) {
+                    throw ValidationException::withMessages([
+                        'tanggal_terima' => ['Tanggal kedatangan yang sudah tercatat tidak dapat diganti. Catat kedatangan berikutnya sebagai pengiriman baru agar periode laporan tetap akurat.'],
+                    ]);
+                }
                 $receipt->update(['tanggal_terima' => $values['tanggal_terima']]);
             }
             foreach ($values['items'] as $item) {
@@ -247,9 +288,12 @@ class ShipmentController extends Controller
     private function authorizeShipment(Request $request, Pengiriman $shipment): void
     {
         $user = $request->user();
-        if ($user->peran->nama_peran === 'Distributor') {
+        if (mb_strtolower(trim($user->peran?->nama_peran ?? '')) === 'distributor') {
+            abort_unless($user->id_distributor, 403, 'Akun distributor belum terhubung ke perusahaan.');
             abort_unless((int) $shipment->po()->with('forecast')->firstOrFail()->forecast->id_distributor === (int) $user->id_distributor, 403,
                 'Pengiriman bukan milik perusahaan Anda.');
+        } elseif (mb_strtolower(trim($user->peran?->nama_peran ?? '')) === 'sam') {
+            abort_unless((int) $shipment->po?->forecast?->distributor?->id_wilayah === 1, 403, 'Pengiriman berada di luar wilayah Anda.');
         }
     }
 

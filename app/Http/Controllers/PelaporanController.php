@@ -17,6 +17,8 @@ class PelaporanController extends Controller
 
     public function index(Request $request): View
     {
+        // This screen is still a local integration preview; production access
+        // remains disabled until the complete authentication flow is released.
         $this->localOnly();
 
         return view('pages.pelaporan.index', [

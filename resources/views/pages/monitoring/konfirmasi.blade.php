@@ -53,13 +53,18 @@
                         Tanggal Penerimaan Aktual
                     </label>
                     <div class="relative max-w-sm">
-                        <input type="date" name="tanggal_pembaruan" value="{{ date('Y-m-d') }}" required
-                               class="w-full text-xs rounded-xl border-slate-300 py-2.5 px-3 focus:ring-emerald-500 focus:border-emerald-500 font-medium">
-                        <span class="absolute right-3 top-2.5 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                            Hari Ini
-                        </span>
+                        <input type="date" name="tanggal_pembaruan"
+                               value="{{ old('tanggal_pembaruan', $shipment->penerimaanBarangRecord?->tanggal_terima?->format('Y-m-d') ?? date('Y-m-d')) }}"
+                               @readonly($shipment->penerimaanBarangRecord)
+                               required class="w-full text-xs rounded-xl border-slate-300 py-2.5 px-3 focus:ring-emerald-500 focus:border-emerald-500 font-medium">
                     </div>
-                    <p class="text-[10px] text-slate-400 mt-1">Isi tanggal barang benar-benar tiba di gudang, bukan tanggal saat konfirmasi.</p>
+                    <p class="text-[10px] text-slate-400 mt-1">
+                        @if ($shipment->penerimaanBarangRecord)
+                            Koreksi jumlah kumulatif memakai tanggal kedatangan yang sama. Kedatangan lain dicatat sebagai pengiriman baru.
+                        @else
+                            Isi tanggal barang benar-benar tiba di gudang, bukan tanggal saat konfirmasi. Setiap kedatangan dicatat pada pengiriman tersendiri.
+                        @endif
+                    </p>
                 </div>
 
                 <!-- 2. Jumlah dan Kondisi per Produk -->

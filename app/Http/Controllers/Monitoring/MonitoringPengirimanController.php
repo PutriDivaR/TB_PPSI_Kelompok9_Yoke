@@ -9,6 +9,7 @@ use App\Models\Distributor;
 use App\Models\MilestonePengiriman;
 use App\Models\Pengiriman;
 use App\Models\PurchaseOrder;
+use App\Models\SellIn;
 use App\Services\EpoService;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
@@ -31,19 +32,16 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      * 1. Jika pengguna telah login, ambil dari peran akun di database.
      * 2. Jika tidak, gunakan peran simulasi dari request/session.
      */
-    private function resolveRole(Request $request, string $default = 'distributor'): string
+    private function resolveRole(Request $request): string
     {
-        if (Auth::check()) {
-            $roleName = mb_strtolower(trim(Auth::user()->peran?->nama_peran ?? ''));
+        abort_unless(Auth::check(), 401);
+        $roleName = mb_strtolower(trim(Auth::user()->peran?->nama_peran ?? ''));
 
-            return match ($roleName) {
-                'logistik pusat' => 'logistik',
-                'sales area manager' => 'sam',
-                default => $roleName ?: $default,
-            };
-        }
-
-        return $request->route('role', $request->input('role', session('mock_role', $default)));
+        return match ($roleName) {
+            'logistik pusat' => 'logistik',
+            'sales area manager' => 'sam',
+            default => $roleName,
+        };
     }
 
     /**
@@ -53,11 +51,9 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      */
     private function resolveDistributorId(): int
     {
-        if (Auth::check() && Auth::user()->id_distributor) {
-            return (int) Auth::user()->id_distributor;
-        }
+        abort_unless(Auth::check() && Auth::user()->id_distributor, 403, 'Akun distributor belum terhubung ke perusahaan.');
 
-        return (int) session('active_distributor_id', 1);
+        return (int) Auth::user()->id_distributor;
     }
 
     private function shipmentSudahTiba(Pengiriman $shipment): bool
@@ -68,11 +64,9 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
 
     private function authorizeDistributorShipment(Request $request, Pengiriman $shipment): void
     {
-        abort_unless($this->resolveRole($request, 'distributor') === 'distributor', 403);
-        if (Auth::check()) {
-            $distributorId = $shipment->po()->with('forecast')->firstOrFail()->forecast->id_distributor;
-            abort_unless((int) Auth::user()->id_distributor === (int) $distributorId, 403);
-        }
+        abort_unless($this->resolveRole($request) === 'distributor', 403);
+        $distributorId = $this->resolveDistributorId();
+        abort_unless((int) $shipment->po()->with('forecast')->firstOrFail()->forecast->id_distributor === $distributorId, 403);
     }
 
     /**
@@ -81,9 +75,8 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      */
     public function index(Request $request): View
     {
-        $currentRole = $this->resolveRole($request, 'distributor');
-        session(['mock_role' => $currentRole]);
-        $distributorId = $this->resolveDistributorId();
+        $currentRole = $this->resolveRole($request);
+        $distributorId = $currentRole === 'distributor' ? $this->resolveDistributorId() : null;
 
         $activeDistributor = null;
         if ($currentRole === 'distributor') {
@@ -113,7 +106,8 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             });
         } elseif ($currentRole === 'sam') {
             // SAM melihat pengiriman di wilayahnya (Sumatera Barat)
-            if ($filterDistributor && $filterDistributor !== 'semua') {
+            if ($filterDistributor && $filterDistributor !== 'semua'
+                && Distributor::whereKey($filterDistributor)->where('id_wilayah', 1)->exists()) {
                 $query->whereHas('po.forecast', function ($q) use ($filterDistributor) {
                     $q->where('id_distributor', $filterDistributor);
                 });
@@ -177,8 +171,9 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             return $s->status === 'Terlambat' || Carbon::parse($s->eta_terkini)->gt(Carbon::parse($s->eta_awal));
         });
 
-        $purchaseOrders = PurchaseOrder::query()->where('status', 'Disetujui')
-            ->with(['forecast.distributor'])->orderByDesc('id_po')->get();
+        $purchaseOrders = $currentRole === 'logistik'
+            ? PurchaseOrder::query()->where('status', 'Disetujui')->with(['forecast.distributor'])->orderByDesc('id_po')->get()
+            : collect();
 
         return view('pages.monitoring.index', [
             'currentRole' => $currentRole,
@@ -283,7 +278,7 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      */
     public function detail(Request $request, $id): View
     {
-        $currentRole = $this->resolveRole($request, 'distributor');
+        $currentRole = $this->resolveRole($request);
 
         $shipment = Pengiriman::with([
             'po.forecast.distributor.wilayah',
@@ -295,6 +290,11 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
 
         if (! $shipment) {
             abort(404, 'Data pengiriman tidak ditemukan.');
+        }
+        if ($currentRole === 'distributor') {
+            $this->authorizeDistributorShipment($request, $shipment);
+        } elseif ($currentRole === 'sam') {
+            abort_unless((int) $shipment->po?->forecast?->distributor?->id_wilayah === 1, 403, 'Pengiriman berada di luar wilayah Anda.');
         }
 
         $shipment->setAttribute('penerimaan_lengkap', EpoService::pengirimanSelesai($shipment));
@@ -312,7 +312,7 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      */
     public function updateStatus(Request $request, $id): View
     {
-        $currentRole = $this->resolveRole($request, 'logistik');
+        $currentRole = $this->resolveRole($request);
 
         $shipment = Pengiriman::with([
             'po.forecast.distributor.wilayah',
@@ -351,18 +351,26 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      */
     public function storeMilestone(Request $request, $id): RedirectResponse
     {
-        $currentRole = $this->resolveRole($request, 'logistik');
+        $currentRole = $this->resolveRole($request);
 
         $request->validate([
             'nama_tahap' => 'required|string',
             'tanggal_pembaruan' => 'required|date',
             'waktu_pembaruan' => 'nullable|string',
             'keterangan' => 'nullable|string',
+            'nomor_invoice' => 'nullable|string|max:60',
+            'nomor_do' => 'nullable|string|max:60',
         ]);
 
         $shipment = Pengiriman::findOrFail($id);
 
         $namaTahapInput = $request->input('nama_tahap');
+        if ($namaTahapInput === 'Muat di Pelabuhan Asal') {
+            $request->validate([
+                'nomor_invoice' => 'required|string|max:60',
+                'nomor_do' => 'required|string|max:60',
+            ]);
+        }
 
         // Logistik Pusat tidak dapat mengubah status ke "Selesai"
         if ($namaTahapInput === 'Selesai') {
@@ -411,6 +419,20 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
                 'keterangan' => $request->input('keterangan'),
             ]);
 
+            if ($namaTahapInput === 'Muat di Pelabuhan Asal') {
+                foreach ($shipment->detailPengirimanRecords as $line) {
+                    SellIn::updateOrCreate(
+                        ['id_detail_pengiriman' => $line->id_detail_pengiriman],
+                        [
+                            'nomor_invoice' => $request->input('nomor_invoice'),
+                            'nomor_do' => $request->input('nomor_do'),
+                            'jumlah' => $line->jumlah_dikirim,
+                            'tanggal' => $datetime->toDateString(),
+                        ]
+                    );
+                }
+            }
+
             // Sinkronisasi status pengiriman
             if ($namaTahapInput === 'Barang Sudah Sampai') {
                 $shipment->update(['status' => 'Sampai di Gudang']);
@@ -429,7 +451,7 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      */
     public function konfirmasi(Request $request, $id): View
     {
-        $currentRole = $this->resolveRole($request, 'distributor');
+        $currentRole = $this->resolveRole($request);
         $shipment = Pengiriman::with([
             'po.forecast.distributor.wilayah',
             'milestonePengirimanRecords' => fn ($q) => $q->orderBy('urutan'),
@@ -505,6 +527,11 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             $datetime = Carbon::parse($request->input('tanggal_pembaruan').' '.now()->format('H:i:s'));
             $penerimaan = $shipment->penerimaanBarangRecord()->first();
             if ($penerimaan) {
+                if ($penerimaan->tanggal_terima->toDateString() !== $datetime->toDateString()) {
+                    throw ValidationException::withMessages([
+                        'tanggal_pembaruan' => 'Tanggal kedatangan yang sudah tercatat tidak dapat diganti. Catat kedatangan berikutnya sebagai pengiriman baru agar periode laporan tetap akurat.',
+                    ]);
+                }
                 $penerimaan->update(['tanggal_terima' => $datetime]);
             } else {
                 $penerimaan = $shipment->penerimaanBarangRecord()->create(['tanggal_terima' => $datetime]);
