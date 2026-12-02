@@ -8,16 +8,21 @@
     .po-sheet, .po-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     @media print {
         @page { size: A4; margin: 10mm; }
-        header, aside { display: none !important; }
-        .pt-16 { padding-top: 0 !important; }
-        main { margin: 0 !important; padding: 0 !important; }
+        html, body { width: 100% !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+        .app-layout-root { display: block !important; width: 100% !important; min-height: 0 !important; }
+        .app-content-layout { display: block !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
+        .app-content-panel { display: block !important; width: 100% !important; min-height: 0 !important; margin: 0 !important; transition: none !important; }
+        .app-content-main { display: block !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+        header, aside, footer { display: none !important; }
         body { background: #fff !important; }
         .print-hidden { display: none !important; }
-        .po-sheet { border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+        .epo-print-page, .po-sheet { width: 100% !important; max-width: none !important; margin: 0 !important; }
+        .po-sheet { overflow: visible !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+        .po-sheet table { width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
     }
 </style>
 
-<div class="space-y-6" x-data="{ stok: false, jadwal: false, get lengkap() { return this.stok && this.jadwal } }">
+<div class="space-y-6 epo-print-page" x-data="{ stok: false, jadwal: false, get lengkap() { return this.stok && this.jadwal } }">
 <div class="print-hidden space-y-6">
 
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm px-5 py-4 flex flex-wrap items-center justify-between gap-4">
@@ -73,9 +78,6 @@
 
     <div class="flex items-center justify-between gap-3">
         <h3 class="text-sm font-bold text-slate-900"><i class="fa-solid fa-file-lines mr-2 text-red-600"></i>Pratinjau Dokumen PO Resmi {{ $po->status === 'Disetujui' ? '(Siap Cetak)' : '(Draf Menunggu Verifikasi)' }}</h3>
-        @if ($po->status === 'Disetujui')
-            <button type="button" onclick="window.print()" class="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"><i class="fa-solid fa-print mr-1"></i> Cetak Dokumen PO</button>
-        @endif
     </div>
 </div>
 

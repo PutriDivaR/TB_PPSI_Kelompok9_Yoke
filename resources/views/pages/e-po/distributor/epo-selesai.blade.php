@@ -8,16 +8,21 @@
     .po-sheet, .po-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     @media print {
         @page { size: A4; margin: 10mm; }
-        header, aside { display: none !important; }
-        .pt-16 { padding-top: 0 !important; }
-        main { margin: 0 !important; padding: 0 !important; }
+        html, body { width: 100% !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+        .app-layout-root { display: block !important; width: 100% !important; min-height: 0 !important; }
+        .app-content-layout { display: block !important; width: 100% !important; padding: 0 !important; margin: 0 !important; }
+        .app-content-panel { display: block !important; width: 100% !important; min-height: 0 !important; margin: 0 !important; transition: none !important; }
+        .app-content-main { display: block !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+        header, aside, footer { display: none !important; }
         body { background: #fff !important; }
         .print-hidden { display: none !important; }
-        .po-sheet { border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+        .epo-print-page, .epo-print-wrapper, .po-sheet { width: 100% !important; max-width: none !important; margin: 0 !important; }
+        .po-sheet { overflow: visible !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+        .po-sheet table { width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
     }
 </style>
 
-<div class="space-y-6">
+<div class="space-y-6 epo-print-page">
 <div class="print-hidden space-y-6">
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-4">
@@ -62,7 +67,7 @@
         $pengirimanTerakhir = $po->pengirimanRecordsAsPo->sortByDesc('id_pengiriman')->first();
     @endphp
 
-    <div class="print-hidden grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div class="print-hidden grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
             <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Status Pengesahan</p>
             <p class="mt-1 text-xl font-extrabold text-slate-900">{{ $po->nomor_po }}</p>
@@ -82,6 +87,17 @@
             <p class="mt-2 text-2xl font-extrabold text-slate-900">{{ number_format($dok['total_karton'], 0, ',', '.') }} <span class="text-sm text-slate-500">Karton</span></p>
             <p class="text-[11px] text-slate-500">&asymp; {{ number_format($dok['total_kontainer'], 2, ',', '.') }} kontainer</p>
         </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Monitoring Pengiriman</p>
+            @if ($pengirimanTerakhir)
+                <p class="mt-1 text-lg font-extrabold text-slate-900">{{ $pengirimanTerakhir->status }}</p>
+                <p class="text-[11px] text-slate-500">ETA terkini: {{ $tanggalEpo($pengirimanTerakhir->eta_terkini, 'd M Y') }}</p>
+                <a href="{{ route('monitoring.detail', $pengirimanTerakhir->id_pengiriman) }}" class="mt-2 inline-block text-[11px] font-bold text-red-600 hover:underline">Lihat detail pengiriman <i class="fa-solid fa-arrow-up-right-from-square ml-1"></i></a>
+            @else
+                <p class="mt-1 text-sm font-bold text-slate-700">Belum dibuat oleh Logistik</p>
+                <p class="text-[11px] text-slate-500">ETA akan tampil setelah jadwal pengiriman dicatat di Monitoring.</p>
+            @endif
+        </div>
     </div>
 
     <div class="print-hidden flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
@@ -94,7 +110,7 @@
         </div>
     </div>
 
-    <div class="mx-auto w-full max-w-5xl">
+    <div class="mx-auto w-full max-w-5xl epo-print-wrapper">
         @php
             $distPo = $po->forecast->distributor;
             $pengaju = $distPo->penggunaRecord;

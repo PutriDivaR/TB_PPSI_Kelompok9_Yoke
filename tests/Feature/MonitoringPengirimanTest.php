@@ -291,11 +291,12 @@ class MonitoringPengirimanTest extends TestCase
 
     public function test_monitoring_konfirmasi_page_renders_for_distributor(): void
     {
+        $this->pengiriman->update(['status' => 'Sampai di Gudang']);
         $response = $this->actingAs($this->userDistributor)->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman);
 
         $response->assertOk()
             ->assertSee('Konfirmasi Penerimaan Barang')
-            ->assertSee('Kondisi Penerimaan Barang');
+            ->assertSee('Jumlah Penerimaan Aktual per Produk');
     }
 
     public function test_cannot_update_to_past_or_current_milestone(): void
@@ -404,18 +405,80 @@ class MonitoringPengirimanTest extends TestCase
             ]);
         }
         $this->pengiriman->update(['status' => 'Sampai di Gudang']);
+        $detailPo = DetailPo::factory()->create([
+            'id_po' => $this->po->id_po,
+            'jumlah_karton' => 100,
+        ]);
+        $detailPengiriman = DetailPengiriman::factory()->create([
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'id_detail_po' => $detailPo->id_detail_po,
+            'jumlah_dikirim' => 100,
+        ]);
 
-        // 2. Distributor konfirmasi penerimaan barang di gudang
+        $items = [[
+            'id_detail_pengiriman' => $detailPengiriman->id_detail_pengiriman,
+            'jumlah_diterima' => 100,
+            'jumlah_baik' => 100,
+        ]];
+        $this->actingAs($this->userDistributor)->post('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman, [
+            'tanggal_pembaruan' => '2026-12-02',
+            'items' => [[
+                'id_detail_pengiriman' => $detailPengiriman->id_detail_pengiriman,
+                'jumlah_diterima' => 101,
+                'jumlah_baik' => 101,
+            ]],
+        ])->assertSessionHasErrors('items');
+        $this->assertDatabaseMissing('penerimaan_barang', [
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+        ]);
+
+        // 2. Distributor records partial quantities; the shipment remains open for later updates.
         $response = $this->actingAs($this->userDistributor)->post('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman, [
             'tanggal_pembaruan' => '2026-12-02',
-            'kondisi' => 'Diterima Baik',
-            'keterangan' => 'Barang diterima lengkap dan kondisi baik di gudang.',
+            'items' => [[
+                'id_detail_pengiriman' => $detailPengiriman->id_detail_pengiriman,
+                'jumlah_diterima' => 50,
+                'jumlah_baik' => 45,
+            ]],
+            'keterangan' => 'Penerimaan tahap pertama.',
         ]);
 
         $response->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman);
         $response->assertSessionHas('success');
+        $this->assertDatabaseHas('pengiriman', [
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'status' => 'Diterima Sebagian',
+        ]);
+        $this->assertDatabaseMissing('milestone_pengiriman', [
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'urutan' => 7,
+        ]);
+        $this->assertDatabaseHas('detail_penerimaan', [
+            'id_detail_pengiriman' => $detailPengiriman->id_detail_pengiriman,
+            'jumlah_diterima' => 50,
+            'jumlah_baik' => 45,
+            'kondisi' => 'Rusak Sebagian',
+        ]);
+        $this->actingAs($this->userDistributor)->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman)
+            ->assertOk()->assertSee('value="50"', false);
 
-        // Pastikan milestone 7 (Selesai) otomatis tercatat
+        // 3. Cumulative full receipt closes the shipment without inserting a second receipt record.
+        $response = $this->actingAs($this->userDistributor)->post('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman, [
+            'tanggal_pembaruan' => '2026-12-02',
+            'items' => $items,
+            'keterangan' => 'Seluruh barang telah diterima.',
+        ]);
+        $response->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman);
+        $response->assertSessionHas('success');
+        $this->assertDatabaseCount('penerimaan_barang', 1);
+        $this->assertDatabaseHas('detail_penerimaan', [
+            'id_detail_pengiriman' => $detailPengiriman->id_detail_pengiriman,
+            'jumlah_diterima' => 100,
+            'jumlah_baik' => 100,
+            'kondisi' => 'Diterima Baik',
+        ]);
+
+        // Pastikan milestone 7 (Selesai) hanya tercatat setelah semua karton diterima.
         $this->assertDatabaseHas('milestone_pengiriman', [
             'id_pengiriman' => $this->pengiriman->id_pengiriman,
             'urutan' => 7,
@@ -433,7 +496,7 @@ class MonitoringPengirimanTest extends TestCase
             'status' => 'Selesai',
         ]);
 
-        // 3. Logistik melihat status pengiriman sudah selesai, tampil rekap penutupan BAST, dan tidak ada form update lagi
+        // 4. Logistik melihat status pengiriman sudah selesai, tampil rekap penutupan BAST, dan tidak ada form update lagi
         $logistikUpdateView = $this->actingAs($this->userLogistik)->get('/monitoring/update/'.$this->pengiriman->id_pengiriman);
         $logistikUpdateView->assertOk()
             ->assertSee('Seluruh Tahapan Milestone Telah Selesai')
@@ -442,7 +505,7 @@ class MonitoringPengirimanTest extends TestCase
             ->assertSee('Berita Acara Serah Terima')
             ->assertDontSee('Simpan Pembaruan Status');
 
-        // 4. Distributor melihat tanda terima barang (GRN) pada halaman update selesai dan tidak ada form update
+        // 5. Distributor melihat tanda terima barang (GRN) pada halaman update selesai dan tidak ada form update
         $distributorUpdateView = $this->actingAs($this->userDistributor)->get('/monitoring/update/'.$this->pengiriman->id_pengiriman);
         $distributorUpdateView->assertOk()
             ->assertSee('Tanda Terima')

@@ -32,7 +32,7 @@ class PurchaseOrderResource extends JsonResource
                     'sku' => $item->produk->kode_sku,
                     'name' => $item->produk->nama_produk,
                 ] : null,
-                'containers' => $item->jumlah_kontainer,
+                'cartons' => $item->jumlah_karton,
             ])->values()),
         ];
     }

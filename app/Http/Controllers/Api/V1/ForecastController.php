@@ -76,8 +76,7 @@ class ForecastController extends Controller
             'periode' => ['required', 'date_format:Y-m'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id_produk' => ['required', 'integer', 'distinct', 'exists:produk,id_produk'],
-            'items.*.jumlah_karton' => ['nullable', 'integer', 'min:1', 'max:999999'],
-            'items.*.jumlah_kontainer' => ['nullable', 'integer', 'min:1', 'max:999999'],
+            'items.*.jumlah_karton' => ['required', 'integer', 'min:1', 'max:999999'],
             'submit' => ['sometimes', 'boolean'],
         ]);
         $period = CarbonImmutable::createFromFormat('!Y-m', $values['periode']);
@@ -96,12 +95,18 @@ class ForecastController extends Controller
             $forecast = Forecast::query()->where('id_distributor', $user->id_distributor)
                 ->whereDate('periode', $period->startOfMonth())->lockForUpdate()->first();
 
-            if ($forecast && $forecast->status !== 'Draft') {
-                throw ValidationException::withMessages(['periode' => ['Forecast bulan ini sudah diajukan dan tidak dapat diubah.']]);
+            $revisiTerbuka = EpoService::revisiForecastDiizinkan($period);
+            if ($forecast && $forecast->status !== 'Draft'
+                && (! $revisiTerbuka || ! in_array($forecast->status, ['Diajukan', 'Disetujui'], true))) {
+                throw ValidationException::withMessages(['periode' => ['Forecast yang sudah diajukan hanya dapat direvisi pada jendela revisi dua-plus-satu.']]);
             }
             if ($forecast && $forecast->purchaseOrderRecords()->exists()) {
-                throw ValidationException::withMessages(['periode' => ['Forecast yang sudah memiliki draft PO tidak dapat diubah.']]);
+                throw ValidationException::withMessages(['periode' => ['Forecast tidak dapat direvisi karena sudah memiliki E-PO.']]);
             }
+            if ($forecast && $forecast->status !== 'Draft' && ! ($values['submit'] ?? false)) {
+                throw ValidationException::withMessages(['submit' => ['Revisi forecast yang sudah diajukan harus dikirim kembali ke Logistik.']]);
+            }
+            $perluPersetujuanUlang = $forecast?->status === 'Disetujui';
 
             $forecast ??= Forecast::query()->create([
                 'id_distributor' => $user->id_distributor,
@@ -113,12 +118,16 @@ class ForecastController extends Controller
             $forecast->fill([
                 'id_tahun_fiskal' => $fiscalYear->id_tahun_fiskal,
                 'tanggal_pengajuan' => now(),
-                'status' => ($values['submit'] ?? false) ? 'Diajukan' : 'Draft',
+                'status' => (($values['submit'] ?? false) || ($forecast->exists && $forecast->status === 'Diajukan'))
+                    ? 'Diajukan'
+                    : 'Draft',
+                'tanggal_disetujui' => $perluPersetujuanUlang ? null : $forecast->tanggal_disetujui,
+                'id_penyetuju' => $perluPersetujuanUlang ? null : $forecast->id_penyetuju,
             ])->save();
 
             DetailForecast::query()->where('id_forecast', $forecast->id_forecast)->delete();
             foreach ($values['items'] as $item) {
-                $qty = (int) ($item['jumlah_karton'] ?? $item['jumlah_kontainer'] ?? 1);
+                $qty = (int) $item['jumlah_karton'];
                 DetailForecast::query()->create([
                     'id_forecast' => $forecast->id_forecast,
                     'id_produk' => $item['id_produk'],
@@ -174,10 +183,6 @@ class ForecastController extends Controller
             if ($dikurangi && mb_strlen($catatan) < 5) {
                 throw ValidationException::withMessages(['catatan' => ['Catatan penyesuaian minimal 5 karakter wajib diisi saat kuota dikurangi.']]);
             }
-            if ($approved->sum('jumlah_disetujui') > EpoService::sisaKapasitasForecast($locked)) {
-                throw ValidationException::withMessages(['items' => ['Total kuota melebihi sisa kapasitas pabrik untuk periode ini.']]);
-            }
-
             foreach ($approved as $id => $item) {
                 $details[$id]->update(['jumlah_disetujui' => $item['jumlah_disetujui']]);
             }

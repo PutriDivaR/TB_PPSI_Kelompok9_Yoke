@@ -19,11 +19,11 @@
                 <div class="flex items-center space-x-2">
                     <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Distributor Regional</span>
                     <span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-700">
-                        {{ $shipment->po?->forecast?->distributor?->nomor_mou ?? 'DST-PDG-014' }}
+                        {{ $shipment->po?->forecast?->distributor?->nomor_mou ?? '-' }}
                     </span>
                 </div>
                 <h1 class="text-base lg:text-lg font-extrabold text-slate-900">
-                    {{ $shipment->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya (Cabang Padang)' }}
+                    {{ $shipment->po?->forecast?->distributor?->nama ?? '-' }}
                 </h1>
             </div>
         </div>
@@ -65,11 +65,11 @@
                         <i class="fa-solid fa-pen-to-square"></i>
                         Pembaruan Status
                     </a>
-                @elseif($currentRole === 'distributor' && $shipment->status !== 'Selesai' && !$shipment->penerimaanBarangRecord)
+                @elseif($currentRole === 'distributor' && $shipment->sudah_tiba && $shipment->status !== 'Selesai' && !$shipment->penerimaan_lengkap)
                     <a href="{{ route('monitoring.konfirmasi', $shipment->id_pengiriman) }}" 
                        class="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition shadow-sm">
                         <i class="fa-solid fa-clipboard-check"></i>
-                        Konfirmasi Penerimaan Barang
+                        {{ $shipment->penerimaanBarangRecord ? 'Perbarui Penerimaan' : 'Konfirmasi Penerimaan Barang' }}
                     </a>
                 @endif
                 <button onclick="window.print()" class="inline-flex items-center gap-2 px-3.5 py-2 border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs rounded-lg transition">
@@ -87,7 +87,7 @@
 
             <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/70">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Referensi E-PO</span>
-                <div class="text-base font-black text-slate-900 mt-1">{{ $shipment->po?->nomor_po ?? 'PO-YFI-2026' }}</div>
+                <div class="text-base font-black text-slate-900 mt-1">{{ $shipment->po?->nomor_po ?? '-' }}</div>
                 <div class="text-[11px] text-emerald-600 font-semibold mt-0.5 flex items-center gap-1">
                     <i class="fa-solid fa-circle-check text-[10px]"></i> Dokumen PO Terverifikasi
                 </div>
@@ -96,10 +96,10 @@
             <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/70">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nama Distributor</span>
                 <div class="text-base font-black text-slate-900 mt-1 truncate">
-                    {{ $shipment->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya' }}
+                    {{ $shipment->po?->forecast?->distributor?->nama ?? '-' }}
                 </div>
                 <div class="text-[11px] text-slate-500 mt-0.5">
-                    {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'Gudang Regional Barat' }}
+                    {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}
                 </div>
             </div>
 
@@ -116,6 +116,11 @@
                             <span class="w-2 h-2 rounded-full bg-red-600"></span>
                             Terlambat
                         </span>
+                    @elseif($shipment->status === 'Diterima Sebagian')
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800">
+                            <i class="fa-solid fa-box-open text-[10px]"></i>
+                            Penerimaan Sebagian
+                        </span>
                     @elseif($shipment->status === 'Selesai')
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-blue-100 text-blue-800">
                             <i class="fa-solid fa-check-double text-[10px]"></i>
@@ -128,7 +133,7 @@
                     @endif
                 </div>
                 <div class="text-[11px] text-slate-500 mt-1">
-                    Kapal: {{ $shipment->nama_vessel ?? 'MV Sinar Bintan' }}
+                    Kapal: {{ $shipment->nama_vessel ?? '-' }}
                 </div>
             </div>
         </div>
@@ -185,11 +190,11 @@
             <div>
                 <h3 class="text-base font-bold text-slate-900">Daftar Barang dalam Kontainer</h3>
                 <p class="text-xs text-slate-500">
-                    Referensi E-PO: <span class="font-bold text-slate-700">{{ $shipment->po?->nomor_po ?? 'PO-YFI-2026' }}</span>
+                    Referensi E-PO: <span class="font-bold text-slate-700">{{ $shipment->po?->nomor_po ?? '-' }}</span>
                 </p>
             </div>
             <span class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700">
-                {{ $shipment->detailPengirimanRecords->count() ?: 4 }} Entitas SKU
+                {{ $shipment->detailPengirimanRecords->count() }} SKU
             </span>
         </div>
 
@@ -209,31 +214,24 @@
                     @php 
                         $totalKartonTable = 0;
                         $totalNilaiTable = 0;
-                        $dummyItems = [
-                            ['sku' => 'YFI-TM-500', 'nama' => 'YFI Teh Melati 500ml', 'ctn' => 2700, 'nilai' => 256500000],
-                            ['sku' => 'FN-SPK-325', 'nama' => 'FAN Sparkling Water 325ml', 'ctn' => 2150, 'nilai' => 204250000],
-                            ['sku' => 'YFI-JA-330', 'nama' => 'YFI Jus Apel 330ml', 'ctn' => 1450, 'nilai' => 127600000],
-                            ['sku' => 'YFI-ISO-330', 'nama' => 'YFI Isotonik Refresh 330ml', 'ctn' => 1280, 'nilai' => 121600000],
-                        ];
                     @endphp
 
                     @if($shipment->detailPengirimanRecords->isNotEmpty())
                         @foreach($shipment->detailPengirimanRecords as $index => $item)
                         @php
                             $produk = $item->detailPo?->produk;
-                            $kpk = $produk?->karton_per_kontainer ?? 500;
-                            $ctn = $item->jumlah_dikirim * $kpk;
-                            $harga = $produk?->harga ?? 95000;
-                            $nilai = $ctn * $harga;
-                            $totalKartonTable += $ctn;
-                            $totalNilaiTable += $nilai;
+                            $karton = (int) $item->jumlah_dikirim;
+                            $harga = $produk?->harga;
+                            $nilai = $harga === null ? null : $karton * (float) $harga;
+                            $totalKartonTable += $karton;
+                            $totalNilaiTable += $nilai ?? 0;
                         @endphp
                         <tr class="hover:bg-slate-50/80">
                             <td class="py-3.5 px-5 text-center font-bold text-slate-400">{{ $index + 1 }}</td>
-                            <td class="py-3.5 px-4 font-mono font-bold text-red-600">{{ $produk?->kode_sku ?? 'SKU-001' }}</td>
-                            <td class="py-3.5 px-4 font-bold text-slate-800">{{ $produk?->nama_produk ?? 'Produk Yoke Food' }}</td>
-                            <td class="py-3.5 px-4 text-right font-extrabold text-slate-900">{{ number_format($ctn, 0, ',', '.') }}</td>
-                            <td class="py-3.5 px-5 text-right font-bold text-slate-800">Rp {{ number_format($nilai, 0, ',', '.') }}</td>
+                            <td class="py-3.5 px-4 font-mono font-bold text-red-600">{{ $produk?->kode_sku ?? '-' }}</td>
+                            <td class="py-3.5 px-4 font-bold text-slate-800">{{ $produk?->nama_produk ?? '-' }}</td>
+                            <td class="py-3.5 px-4 text-right font-extrabold text-slate-900">{{ number_format($karton, 0, ',', '.') }}</td>
+                            <td class="py-3.5 px-5 text-right font-bold text-slate-800">{{ $nilai === null ? '-' : 'Rp '.number_format($nilai, 0, ',', '.') }}</td>
                             <td class="py-3.5 px-5 text-center">
                                 <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
                                     {{ $shipment->status }}
@@ -242,30 +240,13 @@
                         </tr>
                         @endforeach
                     @else
-                        @foreach($dummyItems as $idx => $di)
-                        @php
-                            $totalKartonTable += $di['ctn'];
-                            $totalNilaiTable += $di['nilai'];
-                        @endphp
-                        <tr class="hover:bg-slate-50/80">
-                            <td class="py-3.5 px-5 text-center font-bold text-slate-400">{{ $idx + 1 }}</td>
-                            <td class="py-3.5 px-4 font-mono font-bold text-red-600">{{ $di['sku'] }}</td>
-                            <td class="py-3.5 px-4 font-bold text-slate-800">{{ $di['nama'] }}</td>
-                            <td class="py-3.5 px-4 text-right font-extrabold text-slate-900">{{ number_format($di['ctn'], 0, ',', '.') }}</td>
-                            <td class="py-3.5 px-5 text-right font-bold text-slate-800">Rp {{ number_format($di['nilai'], 0, ',', '.') }}</td>
-                            <td class="py-3.5 px-5 text-center">
-                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                                    {{ $shipment->status }}
-                                </span>
-                            </td>
-                        </tr>
-                        @endforeach
+                        <tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">Belum ada detail muatan untuk pengiriman ini.</td></tr>
                     @endif
                 </tbody>
                 <tfoot class="bg-slate-50 font-black text-slate-900 border-t-2 border-slate-200">
                     <tr>
                         <td colspan="3" class="py-3 px-5 text-right uppercase text-[11px] tracking-wider text-slate-500">Total Akumulasi Muatan:</td>
-                        <td class="py-3 px-4 text-right text-sm text-red-600">{{ number_format($totalKartonTable, 0, ',', '.') }} Ctn</td>
+                        <td class="py-3 px-4 text-right text-sm text-red-600">{{ number_format($totalKartonTable, 0, ',', '.') }} karton</td>
                         <td class="py-3 px-5 text-right text-sm">Rp {{ number_format($totalNilaiTable, 0, ',', '.') }}</td>
                         <td></td>
                     </tr>

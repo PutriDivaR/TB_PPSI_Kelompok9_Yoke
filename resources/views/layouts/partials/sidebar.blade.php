@@ -29,16 +29,7 @@
         <!-- Navigation items rendered per Role -->
         <nav class="p-4 space-y-5 text-xs">
             
-            <!-- Dashboard (Semua Aktor Kecuali Admin) -->
-            @if($currentRole !== 'admin')
-            <div>
-                <div class="text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-2 px-2">Utama</div>
-                <a href="{{ route($roleHomeRoutes[$currentRole] ?? 'login') }}" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 transition">
-                    <i class="fa-solid fa-chart-line w-4 text-slate-400"></i>
-                    <span>Dashboard {{ ucfirst($currentRole) }}</span>
-                </a>
-            </div>
-            @endif
+
 
             <!-- MENU DISTRIBUTOR -->
             @if($currentRole === 'distributor')

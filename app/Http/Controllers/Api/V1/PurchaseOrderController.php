@@ -52,24 +52,20 @@ class PurchaseOrderController extends Controller
             'id_forecast' => ['required', 'integer', 'exists:forecast,id_forecast'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id_produk' => ['required', 'integer', 'distinct', 'exists:produk,id_produk'],
-            'items.*.jumlah_karton' => ['required_without:items.*.jumlah_kontainer', 'nullable', 'integer', 'min:1', 'max:999999'],
-            'items.*.jumlah_kontainer' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:999999'],
+            'items.*.jumlah_karton' => ['required', 'integer', 'min:1', 'max:999999'],
             'submit' => ['sometimes', 'boolean'],
         ]);
         $user = $request->user();
         $kirim = (bool) ($values['submit'] ?? false);
-        $items = collect($values['items'])->map(function ($it) {
-            $qty = (int) ($it['jumlah_karton'] ?? $it['jumlah_kontainer'] ?? 0);
-
+        $items = collect($values['items'])->map(function ($item) {
             return [
-                'id_produk' => (int) $it['id_produk'],
-                'jumlah_karton' => $qty,
-                'jumlah_kontainer' => $qty,
+                'id_produk' => (int) $item['id_produk'],
+                'jumlah_karton' => (int) $item['jumlah_karton'],
             ];
         });
-        if ($kirim && $items->sum('jumlah_karton') < EpoService::MINIMUM_ORDER_KARTON) {
+        if ($kirim && ! EpoService::isFullContainerOrder((int) $items->sum('jumlah_karton'))) {
             throw ValidationException::withMessages([
-                'items' => ['Minimum order '.number_format(EpoService::MINIMUM_ORDER_KARTON, 0, ',', '.').' karton.'],
+                'items' => ['Total E-PO harus berupa kontainer penuh dengan kelipatan '.number_format(EpoService::KARTON_PER_KONTAINER, 0, ',', '.').' karton.'],
             ]);
         }
 
@@ -85,17 +81,12 @@ class PurchaseOrderController extends Controller
                 throw ValidationException::withMessages(['id_forecast' => ['Forecast ini berada di luar window pengajuan E-PO.']]);
             }
 
-            $forecastItems = $forecast->detailForecastRecords->keyBy('id_produk');
-            $terpakai = DetailPo::query()->whereHas('po', fn ($query) => $query
-                ->where('id_forecast', $forecast->id_forecast)
-                ->whereIn('status', ['Diajukan', 'Diproses', 'Disetujui']))
-                ->get()->groupBy('id_produk')->map(fn ($lines) => (int) $lines->sum('jumlah_karton'));
+            $sisaKuota = EpoService::sisaKuota($forecast);
             foreach ($items as $item) {
-                $forecastItem = $forecastItems->get($item['id_produk']);
-                abort_unless($forecastItem, 422, 'Produk PO harus tercantum dalam forecast.');
-                $sisa = max(0, (int) $forecastItem->jumlah_disetujui - (int) ($terpakai[$item['id_produk']] ?? 0));
+                $sisa = (int) ($sisaKuota[$item['id_produk']] ?? 0);
+                abort_if($sisa < 1, 422, 'Produk PO harus memiliki kuota disetujui yang masih tersedia pada tahun fiskal ini.');
                 if ($item['jumlah_karton'] > $sisa) {
-                    throw ValidationException::withMessages(['items' => ['Jumlah PO tidak boleh melebihi sisa kuota produk yang disetujui.']]);
+                    throw ValidationException::withMessages(['items' => ['Jumlah PO tidak boleh melebihi sisa kuota kumulatif produk yang disetujui.']]);
                 }
             }
 
@@ -153,19 +144,14 @@ class PurchaseOrderController extends Controller
                 throw ValidationException::withMessages(['status' => ['Forecast ini berada di luar window pemrosesan E-PO.']]);
             }
 
-            $approvedQuantities = $forecast->detailForecastRecords->pluck('jumlah_disetujui', 'id_produk');
-            $terpakai = DetailPo::query()->whereHas('po', fn ($query) => $query
-                ->where('id_forecast', $forecast->id_forecast)
-                ->where('id_po', '!=', $order->id_po)
-                ->whereIn('status', ['Diajukan', 'Diproses', 'Disetujui']))
-                ->get()->groupBy('id_produk')->map(fn ($lines) => (int) $lines->sum('jumlah_karton'));
-            if ($order->detailPoRecordsAsPo->sum('jumlah_karton') < EpoService::MINIMUM_ORDER_KARTON) {
-                throw ValidationException::withMessages(['items' => ['Total PO belum memenuhi minimum order.']]);
+            $sisaKuota = EpoService::sisaKuota($forecast, $order->id_po);
+            if (! EpoService::isFullContainerOrder((int) $order->detailPoRecordsAsPo->sum('jumlah_karton'))) {
+                throw ValidationException::withMessages(['items' => ['Total PO harus berupa kelipatan kontainer penuh sebesar '.number_format(EpoService::KARTON_PER_KONTAINER, 0, ',', '.').' karton.']]);
             }
             foreach ($order->detailPoRecordsAsPo as $line) {
-                $sisa = max(0, (int) $approvedQuantities->get($line->id_produk, 0) - (int) ($terpakai[$line->id_produk] ?? 0));
+                $sisa = (int) ($sisaKuota[$line->id_produk] ?? 0);
                 if ($line->jumlah_karton > $sisa) {
-                    throw ValidationException::withMessages(['items' => ['Jumlah PO melebihi sisa kuota forecast yang disetujui.']]);
+                    throw ValidationException::withMessages(['items' => ['Jumlah PO melebihi sisa kuota kumulatif yang disetujui.']]);
                 }
             }
             $order->update([

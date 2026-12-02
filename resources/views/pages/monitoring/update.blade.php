@@ -11,10 +11,8 @@
 
     @php
         $maxUrutan = (int) $shipment->milestonePengirimanRecords()->max('urutan');
-        $isCompleted = ($shipment->status === 'Selesai' 
-            || $maxUrutan >= 7 
-            || $shipment->milestonePengirimanRecords()->where('nama_tahap', 'Selesai')->exists()
-            || $shipment->penerimaanBarangRecord !== null);
+        $isCompleted = $shipment->status === 'Selesai' && $shipment->penerimaan_lengkap;
+        $maxUrutan = $isCompleted ? max(7, $maxUrutan) : min(6, $maxUrutan);
         $nextUrutan = $maxUrutan + 1;
         // Tahap 1 s.d. 6 diperbarui oleh Logistik. Tahap 7 (Selesai) eksklusif oleh Distributor.
         $nextStageName = ($nextUrutan <= 6) ? ($milestoneStages[$nextUrutan] ?? null) : null;
@@ -24,7 +22,8 @@
             ?? $selesaiMilestone?->tanggal_pembaruan 
             ?? $shipment->updated_at;
         $kondisiSelesai = $shipment->penerimaanBarangRecord?->detailPenerimaanRecordsAsPenerimaan?->first()?->kondisi 
-            ?? 'Diterima Baik';
+            ?? '-';
+        $kondisiBaik = in_array($kondisiSelesai, ['Diterima Baik', 'Baik'], true);
         $catatanSelesai = $selesaiMilestone?->keterangan 
             ?? ($shipment->penerimaanBarangRecord ? 'Barang telah diterima dan diverifikasi di gudang distributor.' : 'Pengiriman telah selesai dan diterima di gudang.');
     @endphp
@@ -86,7 +85,7 @@
         <div class="flex items-center justify-between mb-3">
             <h3 class="text-sm font-bold text-slate-900">Progres Pengiriman</h3>
             <span class="text-xs text-slate-500 font-semibold">
-                Kontainer: <strong class="text-slate-900">{{ $shipment->nomor_kontainer }}</strong> &middot; Tj. Priok &rarr; {{ $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? 'Teluk Bayur' }}
+                Kontainer: <strong class="text-slate-900">{{ $shipment->nomor_kontainer }}</strong> &middot; Tj. Priok &rarr; {{ $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? '-' }}
             </span>
         </div>
 
@@ -161,8 +160,8 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
                                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Gudang Penerima</span>
-                                <div class="font-bold text-slate-900 text-sm mt-1">{{ $shipment->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya' }}</div>
-                                <div class="text-[11px] text-slate-500 mt-0.5">{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}</div>
+                                <div class="font-bold text-slate-900 text-sm mt-1">{{ $shipment->po?->forecast?->distributor?->nama ?? '-' }}</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}</div>
                             </div>
 
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
@@ -178,8 +177,8 @@
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
                                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hasil Pengecekan Kondisi</span>
                                 <div class="mt-1">
-                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ $kondisiSelesai === 'Diterima Baik' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
-                                        <i class="fa-solid {{ $kondisiSelesai === 'Diterima Baik' ? 'fa-circle-check' : 'fa-triangle-exclamation' }} text-[10px] mr-1"></i>
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ $kondisiBaik ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                                        <i class="fa-solid {{ $kondisiBaik ? 'fa-circle-check' : 'fa-triangle-exclamation' }} text-[10px] mr-1"></i>
                                         {{ $kondisiSelesai }}
                                     </span>
                                 </div>
@@ -188,7 +187,7 @@
 
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
                                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nomor Referensi E-PO</span>
-                                <div class="font-bold text-slate-900 text-sm mt-1">{{ $shipment->po?->nomor_po ?? 'PO-YFI-2026' }}</div>
+                                <div class="font-bold text-slate-900 text-sm mt-1">{{ $shipment->po?->nomor_po ?? '-' }}</div>
                                 <div class="text-[11px] text-emerald-700 font-semibold mt-0.5">Tersinkronisasi dengan E-PO</div>
                             </div>
                         </div>
@@ -209,7 +208,7 @@
                             <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600">Garansi Pengiriman</span>
                         </div>
 
-                        @if($kondisiSelesai === 'Diterima Baik')
+                        @if($kondisiBaik)
                             <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-3">
                                 <i class="fa-solid fa-circle-check text-emerald-600 text-base"></i>
                                 <div>
@@ -289,8 +288,8 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
                                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pihak Penerima (Distributor)</span>
-                                <div class="font-bold text-slate-900 text-sm mt-1">{{ $shipment->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya' }}</div>
-                                <div class="text-[11px] text-slate-500 mt-0.5">{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}</div>
+                                <div class="font-bold text-slate-900 text-sm mt-1">{{ $shipment->po?->forecast?->distributor?->nama ?? '-' }}</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}</div>
                             </div>
 
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
@@ -306,8 +305,8 @@
                             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
                                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Kondisi Serah Terima Fisik</span>
                                 <div class="mt-1 flex items-center gap-2">
-                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ $kondisiSelesai === 'Diterima Baik' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
-                                        <i class="fa-solid {{ $kondisiSelesai === 'Diterima Baik' ? 'fa-check' : 'fa-triangle-exclamation' }} text-[10px] mr-1"></i>
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ $kondisiBaik ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                                        <i class="fa-solid {{ $kondisiBaik ? 'fa-check' : 'fa-triangle-exclamation' }} text-[10px] mr-1"></i>
                                         {{ $kondisiSelesai }}
                                     </span>
                                 </div>
@@ -402,11 +401,11 @@
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Rute</span>
-                            <span class="font-bold text-slate-800">Tj. Priok &rarr; {{ $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? 'Teluk Bayur' }}</span>
+                            <span class="font-bold text-slate-800">Tj. Priok &rarr; {{ $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? '-' }}</span>
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Kapal</span>
-                            <span class="font-bold text-slate-800">{{ $shipment->nama_vessel ?? 'MV Sinar Bintan' }}</span>
+                            <span class="font-bold text-slate-800">{{ $shipment->nama_vessel ?? '-' }}</span>
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Waktu Selesai</span>
@@ -414,12 +413,12 @@
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Distributor</span>
-                            <span class="font-bold text-slate-800 truncate max-w-[150px]">{{ $shipment->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya' }}</span>
+                            <span class="font-bold text-slate-800 truncate max-w-[150px]">{{ $shipment->po?->forecast?->distributor?->nama ?? '-' }}</span>
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Gudang Tujuan</span>
-                            <span class="font-bold text-slate-800 truncate max-w-[150px]" title="{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}">
-                                {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}
+                            <span class="font-bold text-slate-800 truncate max-w-[150px]" title="{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}">
+                                {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}
                             </span>
                         </div>
                     </div>
@@ -473,7 +472,7 @@
                             <div>
                                 <div class="font-extrabold text-sm text-slate-900">{{ $shipment->nomor_kontainer }}</div>
                                 <div class="text-[11px] text-slate-500 mt-0.5">
-                                    {{ $shipment->nama_vessel ?? 'MV Sinar Bintan' }} &middot; Ref: {{ $shipment->po?->nomor_po ?? 'PO-YFI-2026' }}
+                                    {{ $shipment->nama_vessel ?? '-' }} &middot; Ref: {{ $shipment->po?->nomor_po ?? '-' }}
                                 </div>
                             </div>
                             <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -655,7 +654,7 @@
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Rute</span>
-                            <span class="font-bold text-slate-800">Tj. Priok &rarr; {{ $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? 'Teluk Bayur' }}</span>
+                            <span class="font-bold text-slate-800">Tj. Priok &rarr; {{ $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? '-' }}</span>
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Moda / Ukuran</span>
@@ -667,12 +666,12 @@
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Distributor</span>
-                            <span class="font-bold text-slate-800 truncate max-w-[150px]">{{ $shipment->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya' }}</span>
+                            <span class="font-bold text-slate-800 truncate max-w-[150px]">{{ $shipment->po?->forecast?->distributor?->nama ?? '-' }}</span>
                         </div>
                         <div class="py-2.5 flex justify-between">
                             <span class="text-slate-500">Gudang Tujuan</span>
-                            <span class="font-bold text-slate-800 truncate max-w-[150px]" title="{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}">
-                                {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}
+                            <span class="font-bold text-slate-800 truncate max-w-[150px]" title="{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}">
+                                {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}
                             </span>
                         </div>
                     </div>

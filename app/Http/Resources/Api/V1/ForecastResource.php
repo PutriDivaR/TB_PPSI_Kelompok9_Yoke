@@ -32,8 +32,8 @@ class ForecastResource extends JsonResource
                     'sku' => $item->produk->kode_sku,
                     'name' => $item->produk->nama_produk,
                 ] : null,
-                'requested_containers' => $item->jumlah_kontainer,
-                'approved_containers' => $item->jumlah_disetujui,
+                'requested_cartons' => $item->jumlah_karton,
+                'approved_cartons' => $item->jumlah_disetujui,
             ])->values()),
         ];
     }

@@ -3,7 +3,7 @@
 @section('title', 'Penetapan Kuota')
 
 @section('content')
-<div class="space-y-6" x-data="kuotaForm(@js($baris), {{ $kapasitas }}, {{ $sisaKapasitas }}, @js($catatan), @js($errors->messages()))">
+<div class="space-y-6" x-data="kuotaForm(@js($baris), @js($catatan), @js($errors->messages()))">
 
     {{-- HEADER --}}
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm px-5 py-4 flex flex-wrap items-center justify-between gap-4">
@@ -32,7 +32,7 @@
     @include('layouts.partials.flash')
 
     @php $bf = $badge($forecast->status, 'forecast'); @endphp
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Distributor Pemohon</p>
             <p class="mt-1 font-bold text-slate-900">{{ $forecast->distributor->nama }}</p>
@@ -44,11 +44,6 @@
             <p class="text-[11px] text-slate-500">Diajukan {{ $tanggalEpo($forecast->tanggal_pengajuan, 'd M Y, H:i') }}</p>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Sisa Kapasitas Pabrik</p>
-            <p class="mt-1 font-bold text-slate-900">{{ number_format($sisaKapasitas, 0, ',', '.') }} Karton</p>
-            <p class="text-[11px] text-slate-500">Dari {{ number_format($kapasitas, 0, ',', '.') }} karton (setelah kuota distributor lain)</p>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Status Review</p>
             <span class="mt-2 inline-block rounded px-2 py-1 text-[10px] font-bold {{ $bf['class'] }}">&#9679; {{ $bf['label'] }}</span>
             @if ($forecast->status === 'Disetujui')
@@ -57,21 +52,16 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Usulan Distributor</p>
             <p class="mt-2 text-3xl font-extrabold"><span x-text="fmt(usulan)"></span> <span class="text-xs text-slate-500">Krt</span></p>
             <p class="text-[10px] text-slate-500">&asymp; <span x-text="fmt2(usulan / {{ $kartonPerKontainer }})"></span> kontainer</p>
         </div>
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Sisa Kapasitas</p>
-            <p class="mt-2 text-3xl font-extrabold">{{ number_format($sisaKapasitas, 0, ',', '.') }} <span class="text-xs text-slate-500">Krt</span></p>
-            <p class="text-[10px]" :class="usulan > sisa ? 'text-red-600 font-bold' : 'text-slate-500'" x-text="usulan > sisa ? 'Usulan melebihi kapasitas, perlu dikurangi' : 'Cukup untuk seluruh usulan'"></p>
-        </div>
-        <div class="rounded-xl border p-4 shadow-sm" :class="melebihi ? 'border-red-300 bg-red-50' : 'border-emerald-200 bg-emerald-50'">
-            <p class="text-[10px] font-bold uppercase tracking-wider" :class="melebihi ? 'text-red-600' : 'text-emerald-700'">Alokasi Kuota Resmi</p>
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 shadow-sm">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Alokasi Kuota Resmi</p>
             <p class="mt-2 text-3xl font-extrabold"><span x-text="fmt(kuotaTotal)"></span> <span class="text-xs text-slate-500">Krt</span></p>
-            <p class="text-[10px]" :class="melebihi ? 'text-red-600' : 'text-emerald-700'" x-text="melebihi ? 'Melebihi sisa kapasitas!' : 'Dalam kapasitas pabrik'"></p>
+            <p class="text-[10px] text-emerald-700">Ditetapkan per SKU oleh Logistik</p>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Penyesuaian Kuota</p>
@@ -86,14 +76,11 @@
         @if ($editable)
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/60 p-4">
                 <div class="text-xs text-slate-700">
-                    <p class="text-sm font-bold text-slate-900"><i class="fa-solid fa-bolt mr-1 text-red-600"></i>Alur cepat penetapan kuota</p>
-                    <p class="mt-0.5">Bila semua usulan dapat dipenuhi, klik <b>Setujui Semua Sesuai Usulan</b>. Bila ada SKU yang dikurangi, ubah angkanya saja lalu isi catatan penyesuaian.</p>
+                    <p class="text-sm font-bold text-slate-900"><i class="fa-solid fa-bolt mr-1 text-red-600"></i>Penetapan kuota</p>
+                    <p class="mt-0.5">Angka kuota terisi sesuai usulan. Sesuaikan bila diperlukan; catatan wajib hanya jika kuota SKU dikurangi.</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" x-show="usulan > sisa" style="display:none" @click="sesuaikanKapasitas()" class="rounded-lg border border-amber-400 bg-white px-3 py-2 text-xs font-bold text-amber-700 hover:bg-amber-50"><i class="fa-solid fa-scale-balanced mr-1"></i>Sesuaikan ke Kapasitas</button>
-                    <button type="button" @click="resetUsulan()" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50">Reset ke Usulan</button>
-                    <button type="submit" name="aksi" value="setujui_semua" :disabled="usulan > sisa"
-                            class="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"><i class="fa-solid fa-check-double mr-1"></i>Setujui Semua Sesuai Usulan</button>
+                    <button type="button" @click="resetUsulan()" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Isi Kuota Sesuai Usulan</button>
                 </div>
             </div>
         @endif
@@ -154,7 +141,7 @@
                         <td class="px-4 py-3 text-center text-red-600"><span x-text="fmt(kuotaTotal)"></span> krt</td>
                         <td class="px-4 py-3 text-right" :class="selisih < 0 ? 'text-red-600' : ''" x-text="(selisih > 0 ? '+' : '') + fmt(selisih)"></td>
                         <td class="px-4 py-3 text-right">Rp <span x-text="fmt(nilai)"></span></td>
-                        <td class="px-4 py-3 text-center text-[10px]" :class="(melebihi || adaLebih) ? 'text-red-600' : 'text-emerald-600'" x-text="(melebihi || adaLebih) ? 'PERLU DIPERBAIKI' : 'SIAP DITETAPKAN'"></td>
+                        <td class="px-4 py-3 text-center text-[10px]" :class="adaLebih ? 'text-red-600' : 'text-emerald-600'" x-text="adaLebih ? 'PERLU DIPERBAIKI' : 'SIAP DITETAPKAN'"></td>
                     </tr>
                 </tfoot>
             </table>
@@ -163,9 +150,9 @@
         <div class="rounded-xl border bg-white p-5 shadow-sm" :class="(adaPenyesuaian && catatan.trim().length < 5) ? 'border-red-300' : 'border-slate-200'">
             <label for="catatan" class="text-sm font-bold text-slate-900"><i class="fa-regular fa-pen-to-square mr-2 text-red-600"></i>Catatan Penyesuaian
                 <span x-show="adaPenyesuaian" style="display:none" class="ml-1 rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">wajib</span></label>
-            <p class="text-[11px] text-slate-500">Jelaskan alasan pengurangan kuota (mis. kapasitas lini produksi, ketersediaan bahan baku). Dicatat di log aktivitas.</p>
+            <p class="text-[11px] text-slate-500">Jelaskan alasan pengurangan kuota. Catatan ini dicatat di log aktivitas.</p>
             <textarea id="catatan" name="catatan" rows="2" maxlength="255" x-model="catatan" @if (! $editable) readonly @endif
-                      class="mt-2 w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:border-red-500 focus:ring-red-500" placeholder="Contoh: Kapasitas lini FAN Sparkling terbatas pada periode ini."></textarea>
+                      class="mt-2 w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:border-red-500 focus:ring-red-500" placeholder="Contoh: Prioritaskan SKU dengan kebutuhan paling mendesak."></textarea>
             <p x-show="galat.catatan" style="display:none" class="mt-1 text-[11px] font-bold text-red-600" x-text="(galat.catatan || [])[0]"></p>
         </div>
 
@@ -174,8 +161,8 @@
             @if ($editable)
                 <div class="flex flex-wrap items-center gap-3">
                     <button type="submit" name="aksi" value="draft" class="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold hover:bg-slate-50"><i class="fa-regular fa-floppy-disk mr-1"></i> Simpan Draft</button>
-                    <button type="submit" name="aksi" value="setujui" :disabled="!bisaSetujuiPenyesuaian"
-                            class="rounded-lg bg-red-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300"><i class="fa-solid fa-lock mr-1"></i> Setujui dengan Penyesuaian</button>
+                    <button type="submit" name="aksi" value="setujui" :disabled="!bisaSetujui"
+                            class="rounded-lg bg-red-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:bg-slate-300"><i class="fa-solid fa-check mr-1"></i> Tetapkan Kuota dan Setujui</button>
                 </div>
             @else
                 <span class="text-xs text-slate-500"><i class="fa-solid fa-lock mr-1"></i>Kuota sudah ditetapkan dan tidak dapat diubah.</span>
@@ -193,25 +180,20 @@
 
 @push('scripts')
 <script>
-    function kuotaForm(rows, kapasitas, sisa, catatan, galat) {
+    function kuotaForm(rows, catatan, galat) {
         return {
-            rows: rows.map(r => ({ ...r })), kapasitas, sisa, catatan: catatan || '', galat: galat || {},
+            rows: rows.map(r => ({ ...r })), catatan: catatan || '', galat: galat || {},
             fmt(n) { return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0)); },
             fmt2(n) { return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(n) || 0); },
             stat(r) { const k = Number(r.kuota || 0); return k === r.usulan ? 'ok' : (k > r.usulan ? 'lebih' : 'kurang'); },
             resetUsulan() { this.rows.forEach(r => { r.kuota = r.usulan; }); },
-            sesuaikanKapasitas() {
-                const faktor = this.sisa / this.usulan;
-                this.rows.forEach(r => { r.kuota = Math.floor(r.usulan * faktor); });
-            },
             get usulan() { return this.rows.reduce((a, r) => a + r.usulan, 0); },
             get kuotaTotal() { return this.rows.reduce((a, r) => a + Number(r.kuota || 0), 0); },
             get selisih() { return this.kuotaTotal - this.usulan; },
             get nilai() { return this.rows.reduce((a, r) => a + Number(r.kuota || 0) * r.harga, 0); },
-            get melebihi() { return this.kuotaTotal > this.sisa; },
             get adaLebih() { return this.rows.some(r => this.stat(r) === 'lebih'); },
             get adaPenyesuaian() { return this.rows.some(r => this.stat(r) === 'kurang'); },
-            get bisaSetujuiPenyesuaian() { return this.adaPenyesuaian && !this.melebihi && !this.adaLebih && this.kuotaTotal > 0 && this.catatan.trim().length >= 5; },
+            get bisaSetujui() { return !this.adaLebih && this.kuotaTotal > 0 && (!this.adaPenyesuaian || this.catatan.trim().length >= 5); },
         };
     }
 </script>

@@ -36,8 +36,8 @@
     @if (! $forecast)
         <div class="rounded-xl border border-slate-200 bg-white p-10 text-center shadow-sm">
             <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-xl text-slate-500"><i class="fa-solid fa-hourglass-half"></i></div>
-            <h2 class="mt-4 text-lg font-bold text-slate-900">Belum ada forecast dengan sisa kuota</h2>
-            <p class="mt-1 text-sm text-slate-500">E-PO dapat dibuat setelah Logistik Pusat menetapkan kuota dan masih ada SKU yang punya sisa kuota.</p>
+            <h2 class="mt-4 text-lg font-bold text-slate-900">Belum ada forecast yang disetujui</h2>
+            <p class="mt-1 text-sm text-slate-500">E-PO tersedia setelah Logistik menetapkan kuota untuk target kedatangan yang masih berada dalam jendela pengajuan.</p>
             <a href="{{ route('e-po.distributor.hitung-forecast') }}" class="mt-5 inline-block rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold hover:bg-slate-50"><i class="fa-solid fa-arrow-left mr-1"></i> Kembali ke Hitung Forecast</a>
         </div>
     @else
@@ -47,31 +47,37 @@
             <form method="GET" action="{{ route('e-po.distributor.input-epo') }}" class="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                 <div>
                     <label for="forecast-epo" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Periode Forecast untuk E-PO</label>
-                    <p class="mt-1 text-[11px] text-slate-500">E-PO dapat dibuat untuk target kedatangan dalam window lead time 2-3 bulan selama kuota masih tersedia.</p>
+                    <p class="mt-1 text-[11px] text-slate-500">Pilih target kedatangan 2–3 bulan ke depan. E-PO dapat diajukan setelah kuota disetujui dan saldo tersedia.</p>
                 </div>
                 <select id="forecast-epo" name="forecast" onchange="this.form.submit()" class="min-w-60 rounded-lg border border-slate-300 px-3 py-2 text-sm">
                     @foreach ($daftarForecastEpo as $forecastPilihan)
                         <option value="{{ $forecastPilihan->id_forecast }}" @selected($forecastPilihan->id_forecast === $forecast->id_forecast)>
-                            {{ $tanggalEpo($forecastPilihan->periode, 'F Y') }}
+                            {{ $tanggalEpo($forecastPilihan->periode, 'F Y') }} · saldo {{ number_format($forecastPilihan->saldo_tersedia, 0, ',', '.') }} karton
                         </option>
                     @endforeach
                 </select>
             </form>
         @endif
 
+        <div class="grid gap-2 rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900">
+            <p><b>Saldo kuota bukan stok gudang.</b> Saldo sampai target {{ $tanggalEpo($forecast->periode, 'F Y') }} menjumlahkan kuota yang disetujui per SKU pada tahun fiskal ini, lalu mengurangi semua E-PO yang sudah diajukan, diproses, atau disetujui. E-PO memakai saldo paling awal terlebih dahulu; draft belum mengurangi saldo.</p>
+            <p><b>Sisa tetap terbawa:</b> saldo yang belum dipesan tetap tersedia untuk target berikutnya dalam tahun fiskal yang sama. Saldo lama tidak dihitung dua kali pada target yang lebih awal.</p>
+            <p><b>Kontainer harus penuh:</b> total satu E-PO harus kelipatan {{ number_format($kartonPerKontainer, 0, ',', '.') }} karton. Gabungkan beberapa SKU; saldo yang belum mencapai satu kontainer penuh tetap tersimpan dan dapat digabung dengan kuota berikutnya.</p>
+        </div>
+
         {{-- RINGKASAN KUOTA & VALIDASI --}}
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div class="rounded-xl border bg-white p-5 shadow-sm lg:col-span-2" :class="(overCount || kurangMin) ? 'border-red-300' : 'border-slate-200'">
                 <div class="flex flex-wrap items-start justify-between gap-2">
-                    <h3 class="text-sm font-bold text-slate-900"><i class="fa-solid fa-gauge-high mr-2 text-red-600"></i>Plafon Kuota Forecast {{ $tanggalEpo($forecast->periode, 'F Y') }}</h3>
+                    <h3 class="text-sm font-bold text-slate-900"><i class="fa-solid fa-gauge-high mr-2 text-red-600"></i>Saldo Tersedia untuk {{ $tanggalEpo($forecast->periode, 'F Y') }}</h3>
                     <span class="rounded px-2 py-1 text-[10px] font-bold" :class="overCount > 0 ? 'bg-red-50 text-red-700' : (kurangMin ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700')"
-                          x-text="overCount > 0 ? 'Peringatan: Melebihi Sisa Kuota' : (kurangMin ? 'Belum Memenuhi Minimum Order' : 'Pemesanan Sesuai Kuota')"></span>
+                          x-text="overCount > 0 ? 'Melebihi saldo SKU' : (kurangMin ? 'Belum cukup kontainer penuh' : 'Jumlah kontainer penuh')"></span>
                 </div>
                 <div class="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
                     <div class="rounded-lg bg-slate-50 p-3">
-                        <p class="text-[10px] font-bold uppercase text-slate-500">Sisa Kuota Aktif</p>
+                        <p class="text-[10px] font-bold uppercase text-slate-500">Saldo tersedia</p>
                         <p class="text-2xl font-extrabold" x-text="fmt(sisaTotal)"></p>
-                        <p class="text-[10px] text-slate-500">karton, semua SKU</p>
+                        <p class="text-[10px] text-slate-500">karton lintas periode, semua SKU</p>
                     </div>
                     <div class="rounded-lg p-3" :class="overCount > 0 ? 'bg-red-50' : 'bg-slate-50'">
                         <p class="text-[10px] font-bold uppercase" :class="overCount > 0 ? 'text-red-600' : 'text-slate-500'">Total Pesanan</p>
@@ -79,14 +85,14 @@
                         <p class="text-[10px] text-slate-500">karton</p>
                     </div>
                     <div class="rounded-lg bg-slate-50 p-3">
-                        <p class="text-[10px] font-bold uppercase text-slate-500">Estimasi Kontainer</p>
-                        <p class="text-2xl font-extrabold" x-text="fmt2(kontainer)"></p>
-                        <p class="text-[10px] text-slate-500">&asymp; <span x-text="Math.ceil(kontainer)"></span> kontainer (total / <span x-text="fmt(kpk)"></span>)</p>
+                        <p class="text-[10px] font-bold uppercase text-slate-500">Kontainer penuh</p>
+                        <p class="text-2xl font-extrabold" x-text="fmt(kontainerPenuh)"></p>
+                        <p class="text-[10px] text-slate-500"><span x-text="fmt(sisaKontainer)"></span> karton menuju kontainer berikutnya</p>
                     </div>
                     <div class="rounded-lg p-3" :class="kurangMin ? 'bg-amber-50' : 'bg-emerald-50'">
-                        <p class="text-[10px] font-bold uppercase text-slate-500">Minimum Order</p>
+                        <p class="text-[10px] font-bold uppercase text-slate-500">Syarat kirim</p>
                         <p class="text-2xl font-extrabold" :class="kurangMin ? 'text-amber-600' : 'text-emerald-600'" x-text="fmt(minimum)"></p>
-                        <p class="text-[10px]" :class="kurangMin ? 'text-amber-700' : 'text-emerald-600'" x-text="kurangMin ? ('kurang ' + fmt(minimum - total) + ' karton') : 'terpenuhi'"></p>
+                        <p class="text-[10px]" :class="kurangMin ? 'text-amber-700' : 'text-emerald-600'" x-text="kurangMin ? (total < minimum ? ('kurang ' + fmt(minimum - total) + ' karton') : 'tambah atau kurangi agar pas kelipatan') : 'terpenuhi'"></p>
                     </div>
                 </div>
                 <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full transition-all" :class="overCount > 0 ? 'bg-red-500' : 'bg-emerald-500'" :style="`width:${pct}%`"></div></div>
@@ -150,7 +156,14 @@
             <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
                     <h3 class="text-sm font-bold text-slate-900"><i class="fa-solid fa-cart-shopping mr-2 text-red-600"></i>Daftar Pesanan <span class="ml-2 rounded bg-slate-100 px-2 py-0.5 text-[10px]"><span x-text="items.length"></span> SKU</span></h3>
-                    <span class="text-[10px] text-slate-500"><i class="fa-solid fa-lock mr-1"></i>Tombol kirim terkunci otomatis bila ada qty melebihi sisa kuota SKU</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" @click="isiSemuaSaldo()" :disabled="sisaTotal < 1" class="rounded-lg border border-slate-300 px-3 py-1.5 text-[10px] font-bold hover:bg-slate-50 disabled:opacity-40">
+                            <i class="fa-solid fa-list-check mr-1"></i>Isi semua saldo
+                        </button>
+                        <button type="button" @click="sesuaikanKontainer()" :disabled="total < minimum || overCount > 0" class="rounded-lg bg-blue-600 px-3 py-1.5 text-[10px] font-bold text-white hover:bg-blue-700 disabled:opacity-40">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Sesuaikan ke kontainer penuh
+                        </button>
+                    </div>
                 </div>
                 <table class="w-full min-w-[900px] text-sm">
                     <thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
@@ -212,7 +225,7 @@
                             <td class="px-4 py-3 text-xs uppercase">Total Akumulasi Pesanan E-PO</td>
                             <td class="px-4 py-3 text-right"><span x-text="fmt(sisaTotal)"></span> krt</td>
                             <td class="px-4 py-3 text-center" :class="overCount > 0 ? 'text-red-600' : ''"><span x-text="fmt(total)"></span> krt</td>
-                            <td class="px-4 py-3 text-right text-[10px] font-normal text-slate-500">&asymp; <span x-text="fmt2(kontainer)"></span> kontainer</td>
+                            <td class="px-4 py-3 text-right text-[10px] font-normal text-slate-500"><span x-text="fmt(kontainerPenuh)"></span> kontainer penuh</td>
                             <td class="px-4 py-3 text-right">Rp <span x-text="fmt(nilai)"></span></td>
                             <td colspan="2" class="px-4 py-3 text-center text-[10px]" :class="bisaKirim ? 'text-emerald-600' : 'text-red-600'" x-text="bisaKirim ? 'VALIDASI LOLOS' : 'BELUM VALID'"></td>
                         </tr>
@@ -229,18 +242,18 @@
                         <li x-show="bisaKirim">Seluruh kuantitas berada dalam sisa kuota dan total memenuhi minimum order. E-PO siap dikirim ke Logistik Pusat.</li>
                         <li x-show="items.length === 0">Tambahkan minimal satu produk ke daftar pesanan.</li>
                         <li x-show="overCount > 0"><span x-text="overCount"></span> SKU melebihi sisa kuota. Turunkan kuantitas (auto-lock aktif).</li>
-                        <li x-show="items.length > 0 && kurangMin">Minimum order <span x-text="fmt(minimum)"></span> karton (1 kontainer). Total Anda baru <span x-text="fmt(total)"></span> karton.</li>
+                        <li x-show="items.length > 0 && kurangMin">Pesanan harus kelipatan <span x-text="fmt(kpk)"></span> karton. Total saat ini <span x-text="fmt(total)"></span> karton; sesuaikan jumlah SKU agar pas.</li>
                     </ul>
                 </div>
             </div>
 
             {{-- WAKTU PENGAJUAN DAN ETA --}}
             <div class="grid gap-2 rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900">
-                <p><b>Tidak ada cutoff tanggal tertentu.</b> E-PO dapat diajukan kapan pun selama Forecast sudah disetujui, masih dalam jendela target 2–3 bulan, dan kuota mencukupi.</p>
+                <p><b>Waktu pengajuan:</b> E-PO dapat diajukan kapan saja setelah kuota Forecast disetujui, selama target kedatangan 2–3 bulan ke depan dan saldo kuota mencukupi.</p>
                 @if ($forecast)
-                    <p><b>Target kedatangan:</b> {{ $tanggalEpo($forecast->periode, 'F Y') }} (sesuai periode Forecast).</p>
+                    <p><b>Target kedatangan:</b> {{ $tanggalEpo($forecast->periode, 'F Y') }}, mengikuti periode Forecast yang dipilih.</p>
                 @endif
-                <p>ETA awal dan ETA terkini yang sebenarnya ditetapkan Logistik saat booking kontainer, lalu dipantau pada Monitoring Pengiriman. ETA awal harus berada di bulan target Forecast.</p>
+                <p>Logistik menetapkan jadwal perkiraan tiba saat membuat pengiriman. Tanggal perkiraan awal mengikuti bulan target Forecast; perkembangan terbaru dapat dipantau di Monitoring Pengiriman.</p>
             </div>
 
             <div class="flex flex-wrap justify-end gap-3">
@@ -292,8 +305,8 @@
                                 <th class="px-3 py-2 text-left">Nama Produk</th>
                                 <th class="px-3 py-2 text-left">Kategori</th>
                                 <th class="px-3 py-2 text-right">Harga / Karton</th>
-                                <th class="px-3 py-2 text-right">Kuota</th>
-                                <th class="px-3 py-2 text-right">Sisa Kuota</th>
+                                <th class="px-3 py-2 text-right">Kuota target ini</th>
+                                <th class="px-3 py-2 text-right">Saldo sampai target</th>
                                 <th class="print-hidden px-3 py-2 text-center">Aksi</th>
                             </tr>
                         </thead>
@@ -354,10 +367,9 @@
         return {
             katalog, items: keranjang, minimum, kpk, galat: galat || {}, modal: false, buka: false, cari: '',
             fmt(n) { return new Intl.NumberFormat('id-ID').format(Math.round(Number(n) || 0)); },
-            fmt2(n) { return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(Number(n) || 0); },
             produk(it) { return this.katalog.find(p => p.id === it.id) || { nama: '-', kode: '-', kategori: '', harga: 0, sisa: 0, gambar: null }; },
             sudahAda(p) { return this.items.some(it => it.id === p.id); },
-            tambah(p) { if (!this.sudahAda(p) && p.sisa > 0) { this.items.push({ id: p.id, qty: Math.min(p.sisa, 500) }); } this.cari = ''; this.buka = false; },
+            tambah(p) { if (!this.sudahAda(p) && p.sisa > 0) { this.items.push({ id: p.id, qty: p.sisa }); } this.cari = ''; this.buka = false; },
             hapus(it) { this.items = this.items.filter(x => x.id !== it.id); delete this.galat['qty.' + it.id]; },
             statusBaris(it) { const q = Number(it.qty || 0); if (q < 1) return 'kosong'; return q > this.produk(it).sisa ? 'over' : 'ok'; },
             get hasilCari() { const k = this.cari.trim().toLowerCase(); return this.katalog.filter(p => p.sisa > 0 && !this.sudahAda(p) && (k === '' || (p.kode + ' ' + p.nama + ' ' + (p.kategori || '')).toLowerCase().includes(k))); },
@@ -365,11 +377,28 @@
             get total() { return this.items.reduce((a, it) => a + Number(it.qty || 0), 0); },
             get nilai() { return this.items.reduce((a, it) => a + Number(it.qty || 0) * this.produk(it).harga, 0); },
             get kontainer() { return this.total / this.kpk; },
+            get kontainerPenuh() { return Math.floor(this.total / this.kpk); },
+            get sisaKontainer() { const sisa = this.total % this.kpk; return sisa === 0 ? 0 : this.kpk - sisa; },
             get overCount() { return this.items.filter(it => this.statusBaris(it) === 'over').length; },
             get adaKosong() { return this.items.some(it => this.statusBaris(it) === 'kosong'); },
-            get kurangMin() { return this.items.length > 0 && this.total < this.minimum; },
-            get bisaKirim() { return this.items.length > 0 && this.overCount === 0 && !this.adaKosong && this.total >= this.minimum; },
+            get kurangMin() { return this.items.length > 0 && (this.total < this.minimum || this.total % this.kpk !== 0); },
+            get bisaKirim() { return this.items.length > 0 && this.overCount === 0 && !this.adaKosong && this.total >= this.minimum && this.total % this.kpk === 0; },
             get pct() { return this.sisaTotal > 0 ? Math.min(100, Math.round(this.total / this.sisaTotal * 100)) : 0; },
+            isiSemuaSaldo() {
+                this.items = this.katalog.filter(p => p.sisa > 0).map(p => ({ id: p.id, qty: p.sisa }));
+            },
+            sesuaikanKontainer() {
+                const target = this.kontainerPenuh * this.kpk;
+                let tersisa = target;
+                this.items = [...this.items]
+                    .sort((a, b) => this.produk(b).prioritas - this.produk(a).prioritas)
+                    .map(it => {
+                        const qty = Math.min(this.produk(it).sisa, tersisa);
+                        tersisa -= qty;
+                        return { id: it.id, qty };
+                    })
+                    .filter(it => it.qty > 0);
+            },
         };
     }
 </script>

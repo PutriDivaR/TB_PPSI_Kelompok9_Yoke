@@ -40,10 +40,10 @@
                     <h2 class="text-base font-extrabold text-slate-900">Form Konfirmasi Penerimaan</h2>
                     <p class="text-xs text-slate-500">Lengkapi data penerimaan aktual barang di gudang distributor.</p>
                 </div>
-                <span class="text-xs font-bold px-2.5 py-1 rounded bg-slate-100 text-slate-600">5 Langkah</span>
+                <span class="text-xs font-bold px-2.5 py-1 rounded bg-slate-100 text-slate-600">4 Langkah</span>
             </div>
 
-            <form method="POST" action="{{ route('monitoring.konfirmasi.store', $shipment->id_pengiriman) }}" enctype="multipart/form-data" class="space-y-6">
+            <form method="POST" action="{{ route('monitoring.konfirmasi.store', $shipment->id_pengiriman) }}" class="space-y-6">
                 @csrf
 
                 <!-- 1. Tanggal Penerimaan Aktual -->
@@ -62,56 +62,47 @@
                     <p class="text-[10px] text-slate-400 mt-1">Isi tanggal barang benar-benar tiba di gudang, bukan tanggal saat konfirmasi.</p>
                 </div>
 
-                <!-- 2. Kondisi Penerimaan Barang -->
+                <!-- 2. Jumlah dan Kondisi per Produk -->
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-2">
                         <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-800 text-white text-[9px] mr-1.5">2</span>
-                        Kondisi Penerimaan Barang
+                        Jumlah Penerimaan Aktual per Produk
                     </label>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" x-data="{ kondisi: 'Diterima Baik' }">
-                        <label class="p-3.5 rounded-xl border cursor-pointer transition"
-                               :class="kondisi === 'Diterima Baik' ? 'border-emerald-500 bg-emerald-50/40 ring-2 ring-emerald-100' : 'border-slate-200 hover:bg-slate-50'">
-                            <div class="flex items-start gap-2.5">
-                                <input type="radio" name="kondisi" value="Diterima Baik" @click="kondisi = 'Diterima Baik'" checked class="mt-0.5 text-emerald-600 focus:ring-emerald-500">
-                                <div>
-                                    <div class="font-bold text-xs text-slate-900">Diterima Baik</div>
-                                    <div class="text-[10px] text-slate-500 mt-0.5">Barang lengkap dan kondisi sesuai</div>
-                                </div>
-                            </div>
-                        </label>
-
-                        <label class="p-3.5 rounded-xl border cursor-pointer transition"
-                               :class="kondisi === 'Rusak Sebagian' ? 'border-amber-500 bg-amber-50/40 ring-2 ring-amber-100' : 'border-slate-200 hover:bg-slate-50'">
-                            <div class="flex items-start gap-2.5">
-                                <input type="radio" name="kondisi" value="Rusak Sebagian" @click="kondisi = 'Rusak Sebagian'" class="mt-0.5 text-amber-600 focus:ring-amber-500">
-                                <div>
-                                    <div class="font-bold text-xs text-slate-900">Rusak Sebagian</div>
-                                    <div class="text-[10px] text-slate-500 mt-0.5">Sebagian barang rusak atau penyok</div>
-                                </div>
-                            </div>
-                        </label>
-
-                        <label class="p-3.5 rounded-xl border cursor-pointer transition"
-                               :class="kondisi === 'Jumlah Kurang' ? 'border-amber-500 bg-amber-50/40 ring-2 ring-amber-100' : 'border-slate-200 hover:bg-slate-50'">
-                            <div class="flex items-start gap-2.5">
-                                <input type="radio" name="kondisi" value="Jumlah Kurang" @click="kondisi = 'Jumlah Kurang'" class="mt-0.5 text-amber-600 focus:ring-amber-500">
-                                <div>
-                                    <div class="font-bold text-xs text-slate-900">Jumlah Kurang</div>
-                                    <div class="text-[10px] text-slate-500 mt-0.5">Tidak sesuai dokumen pengiriman</div>
-                                </div>
-                            </div>
-                        </label>
-
-                        <label class="p-3.5 rounded-xl border cursor-pointer transition"
-                               :class="kondisi === 'Ditolak' ? 'border-red-500 bg-red-50/40 ring-2 ring-red-100' : 'border-slate-200 hover:bg-slate-50'">
-                            <div class="flex items-start gap-2.5">
-                                <input type="radio" name="kondisi" value="Ditolak" @click="kondisi = 'Ditolak'" class="mt-0.5 text-red-600 focus:ring-red-500">
-                                <div>
-                                    <div class="font-bold text-xs text-slate-900">Ditolak</div>
-                                    <div class="text-[10px] text-slate-500 mt-0.5">Barang tidak dapat diterima</div>
-                                </div>
-                            </div>
-                        </label>
+                    <p class="mb-3 text-[10px] text-slate-500">Masukkan jumlah kumulatif yang sudah diterima. Isi 0 jika belum diterima; catat jumlah baik secara terpisah.</p>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full min-w-[560px] text-xs">
+                            <thead class="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
+                                <tr>
+                                    <th class="px-3 py-2 text-left">Produk</th>
+                                    <th class="px-3 py-2 text-right">Dikirim</th>
+                                    <th class="px-3 py-2 text-right">Diterima (Karton)</th>
+                                    <th class="px-3 py-2 text-right">Kondisi Baik (Karton)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($shipment->detailPengirimanRecords as $dp)
+                                    @php
+                                        $penerimaanBaris = $dp->detailPenerimaanRecords->first();
+                                        $jumlahDiterimaAwal = (int) old('items.'.$dp->id_detail_pengiriman.'.jumlah_diterima', $penerimaanBaris?->jumlah_diterima ?? $dp->jumlah_dikirim);
+                                        $jumlahBaikAwal = (int) old('items.'.$dp->id_detail_pengiriman.'.jumlah_baik', min($penerimaanBaris?->jumlah_baik ?? $jumlahDiterimaAwal, $jumlahDiterimaAwal));
+                                    @endphp
+                                    <tr>
+                                        <td class="px-3 py-2">
+                                            <span class="block font-semibold text-slate-800">{{ $dp->detailPo?->produk?->nama_produk ?? '-' }}</span>
+                                            <span class="text-[10px] text-slate-500">{{ $dp->detailPo?->produk?->kode_sku ?? '-' }}</span>
+                                            <input type="hidden" name="items[{{ $dp->id_detail_pengiriman }}][id_detail_pengiriman]" value="{{ $dp->id_detail_pengiriman }}">
+                                        </td>
+                                        <td class="px-3 py-2 text-right font-semibold">{{ number_format($dp->jumlah_dikirim, 0, ',', '.') }}</td>
+                                        <td class="px-3 py-2">
+                                            <input type="number" name="items[{{ $dp->id_detail_pengiriman }}][jumlah_diterima]" value="{{ $jumlahDiterimaAwal }}" min="0" max="{{ $dp->jumlah_dikirim }}" required class="w-28 rounded-lg border-slate-300 py-1.5 text-right text-xs focus:border-emerald-500 focus:ring-emerald-500">
+                                        </td>
+                                        <td class="px-3 py-2">
+                                            <input type="number" name="items[{{ $dp->id_detail_pengiriman }}][jumlah_baik]" value="{{ $jumlahBaikAwal }}" min="0" max="{{ $jumlahDiterimaAwal }}" required class="w-28 rounded-lg border-slate-300 py-1.5 text-right text-xs focus:border-emerald-500 focus:ring-emerald-500">
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 
@@ -129,30 +120,11 @@
                     </div>
                 </div>
 
-                <!-- 4. Upload Foto Bukti Penerimaan -->
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1.5">
-                        <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-800 text-white text-[9px] mr-1.5">4</span>
-                        Upload Foto Bukti Penerimaan
-                    </label>
-                    <div class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:bg-slate-50 transition cursor-pointer">
-                        <i class="fa-solid fa-cloud-arrow-up text-3xl text-slate-400 mb-2"></i>
-                        <p class="text-xs font-bold text-slate-700">Tarik & lepas foto di sini</p>
-                        <p class="text-[10px] text-slate-400 mt-0.5">JPG atau PNG &middot; maks. 5 MB per foto &middot; hingga 5 foto</p>
-                        <button type="button" class="mt-3 px-4 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">
-                            Pilih Foto
-                        </button>
-                    </div>
-                    <p class="text-[10px] text-slate-400 mt-1.5 flex items-center gap-1">
-                        <i class="fa-solid fa-info-circle"></i> Wajib melampirkan minimal 1 foto sebagai bukti penerimaan di gudang.
-                    </p>
-                </div>
-
-                <!-- 5. Tombol Konfirmasi -->
+                <!-- 4. Simpan Penerimaan -->
                 <div class="pt-4 border-t border-slate-100 flex items-center gap-3">
                     <button type="submit" class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-circle-check"></i>
-                        Konfirmasi Penerimaan
+                        Simpan Jumlah Penerimaan
                     </button>
                     <a href="{{ route('monitoring.detail', $shipment->id_pengiriman) }}" class="px-5 py-2.5 border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs rounded-lg transition">
                         Kembali
@@ -167,8 +139,8 @@
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Ringkasan Pengiriman</span>
                 <div class="flex items-center justify-between mt-1">
                     <h3 class="text-xl font-black text-slate-900">{{ $shipment->nomor_kontainer }}</h3>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                        Menunggu Konfirmasi
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $shipment->penerimaanBarangRecord ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700' }}">
+                        {{ $shipment->penerimaanBarangRecord ? 'Penerimaan Belum Lengkap' : 'Menunggu Penerimaan' }}
                     </span>
                 </div>
 
@@ -178,12 +150,8 @@
                         <span class="font-bold text-slate-800">SHP-{{ date('Y') }}-{{ str_pad($shipment->id_pengiriman, 4, '0', STR_PAD_LEFT) }}</span>
                     </div>
                     <div class="py-2.5 flex justify-between">
-                        <span class="text-slate-500">Rute</span>
-                        <span class="font-bold text-slate-800">Tj. Priok &rarr; Teluk Bayur</span>
-                    </div>
-                    <div class="py-2.5 flex justify-between">
-                        <span class="text-slate-500">Moda / Ukuran</span>
-                        <span class="font-bold text-slate-800">Laut &middot; 20 ft FCL</span>
+                        <span class="text-slate-500">Wilayah Tujuan</span>
+                        <span class="font-bold text-slate-800">{{ $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? '-' }}</span>
                     </div>
                     <div class="py-2.5 flex justify-between">
                         <span class="text-slate-500">ETA</span>
@@ -191,12 +159,12 @@
                     </div>
                     <div class="py-2.5 flex justify-between">
                         <span class="text-slate-500">Distributor</span>
-                        <span class="font-bold text-slate-800">{{ $shipment->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya' }}</span>
+                        <span class="font-bold text-slate-800">{{ $shipment->po?->forecast?->distributor?->nama ?? '-' }}</span>
                     </div>
                     <div class="py-2.5 flex justify-between">
                         <span class="text-slate-500">Gudang Tujuan</span>
-                        <span class="font-bold text-slate-800 truncate max-w-[160px]" title="{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}">
-                            {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}
+                        <span class="font-bold text-slate-800 truncate max-w-[160px]" title="{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}">
+                            {{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}
                         </span>
                     </div>
                 </div>
@@ -210,24 +178,22 @@
                     @php $totalMuatanKarton = 0; @endphp
                     @forelse($shipment->detailPengirimanRecords as $dp)
                     @php
-                        $kpk = $dp->detailPo?->produk?->karton_per_kontainer ?? 500;
-                        $ctn = $dp->jumlah_dikirim * $kpk;
-                        $totalMuatanKarton += $ctn;
+                        $karton = (int) $dp->jumlah_dikirim;
+                        $totalMuatanKarton += (int) $dp->detailPenerimaanRecords->sum('jumlah_diterima');
                     @endphp
                     <div class="py-2 flex justify-between">
-                        <span class="text-slate-700 font-semibold truncate max-w-[170px]">{{ $dp->detailPo?->produk?->nama_produk ?? 'Produk YFI' }}</span>
-                        <span class="font-black text-slate-900 shrink-0">{{ number_format($ctn, 0, ',', '.') }} Ctn</span>
+                        <span class="text-slate-700 font-semibold truncate max-w-[170px]">{{ $dp->detailPo?->produk?->nama_produk ?? '-' }}</span>
+                        <span class="font-black text-slate-900 shrink-0">{{ number_format($dp->detailPenerimaanRecords->sum('jumlah_diterima'), 0, ',', '.') }} / {{ number_format($karton, 0, ',', '.') }} karton</span>
                     </div>
                     @empty
                     <div class="py-2 flex justify-between">
-                        <span class="text-slate-700 font-semibold">Muatan Kontainer (Estimasi)</span>
-                        <span class="font-black text-slate-900">2.400 Ctn</span>
+                        <span class="text-slate-700 font-semibold">Tidak ada detail muatan</span>
+                        <span class="font-black text-slate-900">0 karton</span>
                     </div>
-                    @php $totalMuatanKarton = 2400; @endphp
                     @endforelse
                     <div class="pt-3 pb-1 flex justify-between border-t-2 border-slate-200 font-black text-sm">
-                        <span class="text-slate-800">Total Diterima:</span>
-                        <span class="text-emerald-600">{{ number_format($totalMuatanKarton, 0, ',', '.') }} Ctn</span>
+                        <span class="text-slate-800">Total Diterima / Dikirim:</span>
+                        <span class="text-emerald-600">{{ number_format($totalMuatanKarton, 0, ',', '.') }} karton</span>
                     </div>
                 </div>
             </div>

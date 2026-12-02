@@ -15,7 +15,7 @@ class DetailForecast extends YokeModel
 
     protected $primaryKey = 'id_detail_forecast';
 
-    protected $fillable = ['id_forecast', 'id_produk', 'jumlah_karton', 'jumlah_disetujui', 'jumlah_kontainer'];
+    protected $fillable = ['id_forecast', 'id_produk', 'jumlah_karton', 'jumlah_disetujui'];
 
     protected function casts(): array
     {
@@ -23,16 +23,6 @@ class DetailForecast extends YokeModel
             'jumlah_karton' => 'integer',
             'jumlah_disetujui' => 'integer',
         ];
-    }
-
-    public function getJumlahKontainerAttribute(): int
-    {
-        return (int) ($this->attributes['jumlah_karton'] ?? $this->attributes['jumlah_kontainer'] ?? 0);
-    }
-
-    public function setJumlahKontainerAttribute($value): void
-    {
-        $this->attributes['jumlah_karton'] = (int) $value;
     }
 
     public function forecast(): BelongsTo

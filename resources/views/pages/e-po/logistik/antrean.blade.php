@@ -32,7 +32,7 @@
     @include('layouts.partials.flash')
 
     {{-- STATISTIK --}}
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Antrean Usulan Forecast</p><i class="fa-solid fa-hourglass-half text-red-500"></i></div>
             <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ $stats['forecast_pending'] }} <span class="text-xs text-slate-500">Pengajuan</span></p>
@@ -41,18 +41,12 @@
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Volume Usulan Antrean</p><i class="fa-solid fa-cubes text-blue-500"></i></div>
             <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ number_format($stats['volume_antrean'], 0, ',', '.') }} <span class="text-xs text-slate-500">Karton</span></p>
-            <p class="text-[10px] text-slate-500">&asymp; {{ number_format($stats['volume_antrean'] / $kartonPerKontainer, 1, ',', '.') }} kontainer</p>
+            <p class="text-[10px] text-slate-500">Menunggu penetapan Logistik</p>
         </div>
         <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">E-PO Menunggu Verifikasi</p><i class="fa-solid fa-file-circle-question text-amber-500"></i></div>
             <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ $stats['po_verifikasi'] }} <span class="text-xs text-slate-500">PO</span></p>
             <p class="text-[10px] text-slate-500">Siap diperiksa Logistik</p>
-        </div>
-        <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Utilisasi Kapasitas {{ $tanggalEpo($periodeIni, 'M Y') }}</p><i class="fa-solid fa-industry text-emerald-500"></i></div>
-            <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ $stats['utilisasi'] }}%</p>
-            <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full bg-emerald-500" style="width: {{ min(100, $stats['utilisasi']) }}%"></div></div>
-            <p class="mt-1 text-[10px] text-slate-500">{{ number_format($stats['terpakai'], 0, ',', '.') }} dari {{ number_format($stats['kapasitas'], 0, ',', '.') }} karton</p>
         </div>
     </div>
 
@@ -64,7 +58,10 @@
                     Pengajuan Forecasting <span class="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] text-white">{{ $stats['forecast_pending'] }}</span>
                 </button>
                 <button type="button" @click="tab='epo'" class="border-b-2 pb-3 font-bold transition" :class="tab==='epo' ? 'border-red-600 text-red-600' : 'border-transparent text-slate-500'">
-                    Daftar Transaksi E-PO <span class="ml-1 rounded-full bg-slate-200 px-1.5 text-[10px] text-slate-700">{{ $pos->count() }}</span>
+                    E-PO aktif <span class="ml-1 rounded-full bg-slate-200 px-1.5 text-[10px] text-slate-700">{{ $pos->count() }}</span>
+                </button>
+                <button type="button" @click="tab='selesai'" class="border-b-2 pb-3 font-bold transition" :class="tab==='selesai' ? 'border-red-600 text-red-600' : 'border-transparent text-slate-500'">
+                    Riwayat selesai <span class="ml-1 rounded-full bg-emerald-600 px-1.5 text-[10px] text-white">{{ $posSelesai->count() }}</span>
                 </button>
             </div>
             <div class="relative pb-3">
@@ -135,7 +132,10 @@
                             <td class="px-5 py-3 text-right font-semibold">{{ number_format($po->total_karton, 0, ',', '.') }}</td>
                             <td class="px-5 py-3 text-right">Rp {{ number_format($po->total_nilai, 0, ',', '.') }}</td>
                             <td class="px-5 py-3 text-slate-500">{{ $tanggalEpo($po->tanggal_pengajuan, 'd M Y') }}</td>
-                            <td class="px-5 py-3"><span class="inline-block rounded px-2 py-1 text-[10px] font-bold {{ $bp['class'] }}">&#9679; {{ $bp['label'] }}</span></td>
+                            <td class="px-5 py-3">
+                                <span class="inline-block rounded px-2 py-1 text-[10px] font-bold {{ $bp['class'] }}">&#9679; {{ $bp['label'] }}</span>
+                                <span class="mt-1 block text-[10px] text-slate-500">{{ $po->penerimaan['status'] }}</span>
+                            </td>
                             <td class="px-5 py-3 text-center">
                                 <a href="{{ route('e-po.logistik.verifikasi-epo', $po) }}" class="{{ $menunggu ? 'inline-block rounded bg-red-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-red-700' : 'rounded border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50' }}">
                                     {!! $menunggu ? 'Verifikasi E-PO' : '<i class="fa-regular fa-eye mr-1"></i>Lihat Dokumen' !!}
@@ -144,6 +144,39 @@
                         </tr>
                     @empty
                         <tr><td colspan="8" class="px-5 py-10 text-center text-slate-500">Belum ada E-PO yang masuk.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <div x-show="tab==='selesai'" style="display:none" class="overflow-x-auto">
+            <table class="w-full min-w-[880px] text-sm">
+                <thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th class="px-5 py-3 text-left">Nomor PO</th>
+                        <th class="px-5 py-3 text-left">Distributor &amp; Wilayah</th>
+                        <th class="px-5 py-3 text-left">Target Kedatangan</th>
+                        <th class="px-5 py-3 text-right">Volume (Karton)</th>
+                        <th class="px-5 py-3 text-right">Nilai PO</th>
+                        <th class="px-5 py-3 text-left">Penerimaan</th>
+                        <th class="px-5 py-3 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse ($posSelesai as $po)
+                        <tr class="hover:bg-slate-50" x-show="@js(strtolower($po->nomor_po.' '.$po->forecast->distributor->nama)).includes(q.toLowerCase())">
+                            <td class="px-5 py-3 font-bold text-red-600">{{ $po->nomor_po }}</td>
+                            <td class="px-5 py-3"><p class="font-semibold text-slate-900">{{ $po->forecast->distributor->nama }}</p><p class="text-[11px] text-slate-500">{{ $po->forecast->distributor->wilayah->nama_wilayah }}</p></td>
+                            <td class="px-5 py-3">{{ $tanggalEpo($po->forecast->periode, 'M Y') }}</td>
+                            <td class="px-5 py-3 text-right font-semibold">{{ number_format($po->total_karton, 0, ',', '.') }}</td>
+                            <td class="px-5 py-3 text-right">Rp {{ number_format($po->total_nilai, 0, ',', '.') }}</td>
+                            <td class="px-5 py-3 text-emerald-700">{{ $po->penerimaan['status'] }}</td>
+                            <td class="px-5 py-3 text-center">
+                                <a href="{{ route('e-po.logistik.verifikasi-epo', $po) }}" class="rounded border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><i class="fa-regular fa-eye mr-1"></i>Lihat Dokumen</a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="px-5 py-10 text-center text-slate-500">Belum ada E-PO yang selesai diterima.</td></tr>
                     @endforelse
                 </tbody>
             </table>

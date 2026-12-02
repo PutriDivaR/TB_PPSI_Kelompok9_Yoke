@@ -7,11 +7,12 @@ use App\Http\Resources\Api\V1\ShipmentResource;
 use App\Models\DetailPenerimaan;
 use App\Models\DetailPengiriman;
 use App\Models\LogAktivitas;
-use App\Models\PenerimaanBarang;
+use App\Models\MilestonePengiriman;
 use App\Models\Pengguna;
 use App\Models\Pengiriman;
 use App\Models\PurchaseOrder;
 use App\Models\SellIn;
+use App\Services\EpoService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,7 +87,7 @@ class ShipmentController extends Controller
                 $orderItem = $orderItems->get($item['id_detail_po']);
                 abort_unless($orderItem, 422, 'Rincian pengiriman harus berasal dari PO yang dipilih.');
                 $alreadyShipped = DetailPengiriman::query()->where('id_detail_po', $orderItem->id_detail_po)->sum('jumlah_dikirim');
-                if ($alreadyShipped + $item['jumlah_dikirim'] > $orderItem->jumlah_kontainer) {
+                if ($alreadyShipped + $item['jumlah_dikirim'] > $orderItem->jumlah_karton) {
                     throw ValidationException::withMessages(['items' => ['Jumlah terkirim melebihi jumlah pada PO.']]);
                 }
             }
@@ -172,11 +173,15 @@ class ShipmentController extends Controller
             'items.*.jumlah_baik' => ['required', 'integer', 'min:0', 'lte:items.*.jumlah_diterima'],
         ]);
 
-        $receipt = DB::transaction(function () use ($shipment, $values, $request) {
+        [$receipt, $wasCreated] = DB::transaction(function () use ($shipment, $values, $request) {
             $locked = Pengiriman::query()->whereKey($shipment->id_pengiriman)->lockForUpdate()
                 ->with('detailPengirimanRecords')->firstOrFail();
-            if ($locked->penerimaanBarangRecord()->exists()) {
-                throw ValidationException::withMessages(['shipment' => ['Penerimaan untuk kedatangan ini sudah tercatat.']]);
+            if ($locked->status === 'Selesai') {
+                throw ValidationException::withMessages(['shipment' => ['Penerimaan untuk pengiriman yang sudah selesai tidak dapat diubah.']]);
+            }
+            if (! in_array($locked->status, ['Sampai di Gudang', 'Diterima Sebagian', 'Selesai'], true)
+                && ! $locked->milestonePengirimanRecords()->where('urutan', '>=', 6)->exists()) {
+                throw ValidationException::withMessages(['shipment' => ['Penerimaan hanya dapat dicatat setelah barang tercatat sampai di gudang.']]);
             }
             $lines = $locked->detailPengirimanRecords->keyBy('id_detail_pengiriman');
             $receivedIds = collect($values['items'])->pluck('id_detail_pengiriman')->map(fn ($id) => (int) $id)->sort()->values()->all();
@@ -192,31 +197,51 @@ class ShipmentController extends Controller
                 }
             }
 
-            $receipt = PenerimaanBarang::query()->create([
-                'id_pengiriman' => $locked->id_pengiriman,
-                'tanggal_terima' => $values['tanggal_terima'],
-            ]);
+            $receipt = $locked->penerimaanBarangRecord()->first();
+            $wasCreated = $receipt === null;
+            if ($wasCreated) {
+                $receipt = $locked->penerimaanBarangRecord()->create([
+                    'tanggal_terima' => $values['tanggal_terima'],
+                ]);
+            } else {
+                $receipt->update(['tanggal_terima' => $values['tanggal_terima']]);
+            }
             foreach ($values['items'] as $item) {
                 $jumlahBaik = (int) $item['jumlah_baik'];
                 $jumlahDiterima = (int) $item['jumlah_diterima'];
                 $condition = $jumlahBaik === $jumlahDiterima
                     ? 'Baik'
                     : ($jumlahBaik === 0 ? 'Rusak' : 'Sebagian Rusak');
-                DetailPenerimaan::query()->create([
-                    'id_penerimaan' => $receipt->id_penerimaan,
-                    'id_detail_pengiriman' => $item['id_detail_pengiriman'],
-                    'jumlah_diterima' => $item['jumlah_diterima'],
-                    'jumlah_baik' => $item['jumlah_baik'],
-                    'kondisi' => $condition,
+                DetailPenerimaan::query()->updateOrCreate(
+                    [
+                        'id_penerimaan' => $receipt->id_penerimaan,
+                        'id_detail_pengiriman' => $item['id_detail_pengiriman'],
+                    ],
+                    [
+                        'jumlah_diterima' => $jumlahDiterima,
+                        'jumlah_baik' => $jumlahBaik,
+                        'kondisi' => $condition,
+                    ],
+                );
+            }
+            $locked->load('detailPengirimanRecords.detailPenerimaanRecords');
+            $isComplete = EpoService::pengirimanSelesai($locked);
+            $locked->update(['status' => $isComplete ? 'Selesai' : 'Diterima Sebagian']);
+            if ($isComplete && ! $locked->milestonePengirimanRecords()->where('urutan', 7)->exists()) {
+                MilestonePengiriman::query()->create([
+                    'id_pengiriman' => $locked->id_pengiriman,
+                    'urutan' => 7,
+                    'nama_tahap' => 'Selesai',
+                    'tanggal_pembaruan' => $values['tanggal_terima'],
+                    'keterangan' => 'Seluruh kuantitas pengiriman telah diterima.',
                 ]);
             }
-            $locked->update(['status' => 'Diterima']);
             $this->recordActivity($request->user(), 'Monitoring', 'Catat penerimaan');
 
-            return $receipt;
+            return [$receipt, $wasCreated];
         });
 
-        return response()->json(['data' => $receipt->load('detailPenerimaanRecordsAsPenerimaan')], 201);
+        return response()->json(['data' => $receipt->load('detailPenerimaanRecordsAsPenerimaan')], $wasCreated ? 201 : 200);
     }
 
     private function authorizeShipment(Request $request, Pengiriman $shipment): void

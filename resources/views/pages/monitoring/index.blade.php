@@ -36,7 +36,7 @@
                     @elseif($currentRole === 'sam')
                         Monitoring Pengiriman Wilayah Sumatera Barat
                     @else
-                        {{ $activeDistributor?->nama ?? 'PT Minang Niaga Jaya (Cabang Padang)' }}
+                        {{ $activeDistributor?->nama ?? '-' }}
                     @endif
                 </h1>
             </div>
@@ -112,8 +112,8 @@
                     <div class="mt-2 text-xl font-black text-slate-900 truncate">
                         {{ $activeDistributor?->wilayah?->nama_wilayah ?? 'Gudang Distributor' }}
                     </div>
-                    <div class="mt-1 text-xs text-slate-500 font-medium truncate" title="{{ $activeDistributor?->alamat_gudang ?? 'DC Gudang Distributor' }}">
-                        {{ Str::limit($activeDistributor?->alamat_gudang ?? 'DC Gudang Distributor', 38) }}
+                    <div class="mt-1 text-xs text-slate-500 font-medium truncate" title="{{ $activeDistributor?->alamat_gudang ?? '-' }}">
+                        {{ Str::limit($activeDistributor?->alamat_gudang ?? '-', 38) }}
                     </div>
                 </div>
             @else
@@ -177,6 +177,7 @@
                         <option value="Dalam Perjalanan" {{ $filterStatus === 'Dalam Perjalanan' ? 'selected' : '' }}>Dalam Perjalanan</option>
                         <option value="Terlambat" {{ $filterStatus === 'Terlambat' ? 'selected' : '' }}>Terlambat</option>
                         <option value="Menunggu Muat" {{ $filterStatus === 'Menunggu Muat' ? 'selected' : '' }}>Menunggu Muat</option>
+                        <option value="Diterima Sebagian" {{ $filterStatus === 'Diterima Sebagian' ? 'selected' : '' }}>Penerimaan Sebagian</option>
                         <option value="Selesai" {{ $filterStatus === 'Selesai' ? 'selected' : '' }}>Selesai</option>
                     </select>
                 </div>
@@ -215,17 +216,12 @@
                 <tbody class="divide-y divide-slate-200/80 font-medium">
                     @forelse($shipments as $shipment)
                     @php
-                        $distributorNama = $shipment->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya';
-                        $distributorKota = $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? 'Padang';
+                        $distributorNama = $shipment->po?->forecast?->distributor?->nama ?? '-';
+                        $distributorKota = $shipment->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? '-';
 
-                        // Hitung volume muatan
                         $volumeKarton = 0;
-                        foreach($shipment->detailPengirimanRecords as $dp) {
-                            $kpk = $dp->detailPo?->produk?->karton_per_kontainer ?? 500;
-                            $volumeKarton += $dp->jumlah_dikirim * $kpk;
-                        }
-                        if ($volumeKarton === 0) {
-                            $volumeKarton = 2400;
+                        foreach ($shipment->detailPengirimanRecords as $detail) {
+                            $volumeKarton += (int) $detail->jumlah_dikirim;
                         }
                     @endphp
                     <tr class="hover:bg-slate-50/80 transition-colors">
@@ -235,13 +231,13 @@
                                 {{ $shipment->nomor_kontainer }}
                             </div>
                             <div class="text-[11px] text-slate-400 mt-0.5">
-                                {{ $shipment->nama_vessel ?? 'Feeder Vessel' }} &middot; Ref: {{ $shipment->po?->nomor_po ?? 'PO-YFI-2026' }}
+                                {{ $shipment->nama_vessel ?? '-' }} &middot; Ref: {{ $shipment->po?->nomor_po ?? '-' }}
                             </div>
                         </td>
                         <td class="py-4 px-4">
                             @if($currentRole === 'distributor')
                                 <div class="font-semibold text-slate-800">{{ $distributorKota }}</div>
-                                <div class="text-[11px] text-slate-400 truncate max-w-xs">{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? 'DC Gudang Distributor' }}</div>
+                                <div class="text-[11px] text-slate-400 truncate max-w-xs">{{ $shipment->po?->forecast?->distributor?->alamat_gudang ?? '-' }}</div>
                             @else
                                 <div class="font-semibold text-slate-800">{{ $distributorNama }}</div>
                                 <div class="text-[11px] text-slate-400">{{ $distributorKota }}</div>
@@ -268,6 +264,11 @@
                                     <i class="fa-solid fa-check-double text-[10px]"></i>
                                     Selesai
                                 </span>
+                            @elseif($shipment->status === 'Diterima Sebagian')
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                    <i class="fa-solid fa-box-open text-[10px]"></i>
+                                    Penerimaan Sebagian
+                                </span>
                             @else
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                     {{ $shipment->status }}
@@ -283,7 +284,7 @@
                             @endif
                         </td>
                         <td class="py-4 px-4 font-semibold text-slate-800">
-                            {{ number_format($volumeKarton, 0, ',', '.') }} Ctn
+                            {{ number_format($volumeKarton, 0, ',', '.') }} karton
                         </td>
                         <td class="py-4 px-5 text-right whitespace-nowrap">
                             <div class="flex items-center justify-end gap-2">
@@ -343,8 +344,8 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             @forelse($delayedContainers as $delayed)
             @php
-                $distName = $delayed->po?->forecast?->distributor?->nama ?? 'PT Minang Niaga Jaya';
-                $destKota = $delayed->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? 'Padang';
+                $distName = $delayed->po?->forecast?->distributor?->nama ?? '-';
+                $destKota = $delayed->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? '-';
                 $rute = "Tj. Priok (JKT) &rarr; {$destKota}";
                 if ($delayed->nomor_kontainer === 'CNTR-2025-015') {
                     $rute = "Jakarta &rarr; Pekanbaru";
@@ -394,7 +395,7 @@
 
                 <div class="mt-4 pt-3 flex items-center justify-between">
                     <span class="text-[11px] text-slate-400 font-medium">
-                        Kapal: {{ $delayed->nama_vessel ?? 'Feeder Vessel' }}
+                        Kapal: {{ $delayed->nama_vessel ?? '-' }}
                     </span>
                     <a href="{{ route('monitoring.detail', $delayed->id_pengiriman) }}" class="text-xs font-bold text-red-600 hover:text-red-700 flex items-center gap-1">
                         <span>Pantau Perjalanan</span>

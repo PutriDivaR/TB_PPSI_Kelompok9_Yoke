@@ -9,12 +9,10 @@ use App\Models\LogAktivitas;
 use App\Models\Pengguna;
 use App\Models\PurchaseOrder;
 use App\Services\EpoService;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -23,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * E-PO sisi Logistik Pusat.
  *
- * SATUAN: karton (lihat catatan di DistributorEPOController). Kolom jumlah_kontainer /
+ * SATUAN: karton (lihat catatan di DistributorEPOController). Kolom jumlah_karton /
  * jumlah_disetujui menyimpan jumlah KARTON.
  */
 class LogistikEPOController extends Controller
@@ -39,8 +37,6 @@ class LogistikEPOController extends Controller
     private const KARTON_PER_KONTAINER = EpoService::KARTON_PER_KONTAINER;
 
     private const MINIMUM_ORDER_KARTON = EpoService::MINIMUM_ORDER_KARTON;
-
-    private const KAPASITAS_BULANAN_KARTON = EpoService::KAPASITAS_BULANAN_KARTON;
 
     private const PABRIK = [
         'nama' => 'PT Yoke Food Industries Indonesia',
@@ -63,27 +59,40 @@ class LogistikEPOController extends Controller
                 'disetujui' => (int) $f->detailForecastRecords->sum('jumlah_disetujui'),
                 'nilai_usulan' => $f->detailForecastRecords->sum(fn (DetailForecast $d) => $d->jumlah_karton * (float) $d->produk->harga),
             ]));
-        $pos = PurchaseOrder::query()->where('status', '!=', self::STATUS_DRAFT)
-            ->with(['forecast.distributor.wilayah', 'detailPoRecordsAsPo.produk'])
-            ->orderByRaw($urut)->orderByDesc('tanggal_pengajuan')->limit(50)->get()
-            ->each(function (PurchaseOrder $po) {
-                $po->setAttribute('total_karton', (int) $po->detailPoRecordsAsPo->sum('jumlah_karton'));
-                $po->setAttribute('total_nilai', $po->detailPoRecordsAsPo->sum(fn ($d) => $d->jumlah_karton * (float) $d->produk->harga));
-            });
-
-        $periodeIni = CarbonImmutable::now()->startOfMonth();
-        $terpakai = $this->kapasitasTerpakai($periodeIni);
-        $menungguForecast = $forecasts->whereIn('status', [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES]);
+        $poSelesaiIds = EpoService::purchaseOrderSelesaiIds();
+        $relasiPo = [
+            'forecast.distributor.wilayah',
+            'detailPoRecordsAsPo.produk',
+            'detailPoRecordsAsPo.detailPengirimanRecords.detailPenerimaanRecords',
+        ];
+        $poNonDraft = PurchaseOrder::query()->where('status', '!=', self::STATUS_DRAFT);
+        $ringkasPo = function (PurchaseOrder $po): void {
+            $po->setAttribute('total_karton', (int) $po->detailPoRecordsAsPo->sum('jumlah_karton'));
+            $po->setAttribute('total_nilai', $po->detailPoRecordsAsPo->sum(
+                fn ($detail) => $detail->jumlah_karton * (float) $detail->produk->harga
+            ));
+            $po->setAttribute('penerimaan', EpoService::ringkasanPenerimaanPo($po));
+        };
+        $pos = (clone $poNonDraft)->whereNotIn('id_po', $poSelesaiIds)
+            ->with($relasiPo)->orderByRaw($urut)->orderByDesc('tanggal_pengajuan')->limit(50)->get()
+            ->each($ringkasPo);
+        $posSelesai = (clone $poNonDraft)->whereIn('id_po', $poSelesaiIds)
+            ->with($relasiPo)->orderByDesc('tanggal_pengajuan')->limit(50)->get()
+            ->each($ringkasPo);
+        $statusForecastMenunggu = [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES];
+        $statusPoMenunggu = [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES];
 
         return view('pages.e-po.logistik.antrean', $this->helperTampilan() + [
-            'forecasts' => $forecasts, 'pos' => $pos, 'periodeIni' => $periodeIni,
+            'forecasts' => $forecasts,
+            'pos' => $pos,
+            'posSelesai' => $posSelesai,
             'kartonPerKontainer' => self::KARTON_PER_KONTAINER,
             'stats' => [
-                'forecast_pending' => $menungguForecast->count(),
-                'volume_antrean' => $menungguForecast->sum(fn ($f) => $f->totals['usulan']),
-                'po_verifikasi' => $pos->whereIn('status', [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES])->count(),
-                'utilisasi' => round($terpakai / self::KAPASITAS_BULANAN_KARTON * 100, 1),
-                'terpakai' => $terpakai, 'kapasitas' => self::KAPASITAS_BULANAN_KARTON,
+                'forecast_pending' => Forecast::query()->whereIn('status', $statusForecastMenunggu)->count(),
+                'volume_antrean' => DetailForecast::query()
+                    ->whereHas('forecast', fn ($query) => $query->whereIn('status', $statusForecastMenunggu))
+                    ->sum('jumlah_karton'),
+                'po_verifikasi' => PurchaseOrder::query()->whereIn('status', $statusPoMenunggu)->count(),
             ],
         ]);
     }
@@ -105,8 +114,6 @@ class LogistikEPOController extends Controller
 
         return view('pages.e-po.logistik.penetapan-kuota', $this->helperTampilan() + [
             'forecast' => $forecast, 'baris' => $baris,
-            'kapasitas' => self::KAPASITAS_BULANAN_KARTON,
-            'sisaKapasitas' => $this->sisaKapasitas($forecast),
             'editable' => in_array($forecast->status, [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES], true),
             'catatan' => old('catatan', $forecast->catatan_penyesuaian ?? ''),
             'kartonPerKontainer' => self::KARTON_PER_KONTAINER,
@@ -130,13 +137,11 @@ class LogistikEPOController extends Controller
         return redirect()->route('e-po.logistik.detail-forecast', $forecast)->with('success', 'Forecast ditandai sedang diproses.');
     }
 
-    /**
-     * aksi: draft (simpan sementara) | setujui (pakai angka yang diedit) | setujui_semua (kuota = usulan semua SKU).
-     */
+    /** Simpan nilai kuota sebagai draft atau tetapkan nilai yang tampil pada formulir. */
     public function tetapkanKuota(Request $request, Forecast $forecast): RedirectResponse
     {
         $nilai = $request->validate([
-            'aksi' => ['required', 'in:draft,setujui,setujui_semua'],
+            'aksi' => ['required', 'in:draft,setujui'],
             'kuota' => ['nullable', 'array'],
             'kuota.*' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'catatan' => ['nullable', 'string', 'max:255'],
@@ -151,27 +156,22 @@ class LogistikEPOController extends Controller
             if (! in_array($forecast->status, [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES], true)) {
                 throw ValidationException::withMessages(['kuota' => 'Forecast ini tidak lagi menunggu penetapan kuota.']);
             }
-            $semua = $nilai['aksi'] === 'setujui_semua';
             $final = $nilai['aksi'] !== 'draft';
 
             // Tentukan kuota tiap SKU.
             $galat = [];
             $kuota = [];
             foreach ($forecast->detailForecastRecords as $detail) {
-                $kuota[$detail->id_detail_forecast] = $semua ? (int) $detail->jumlah_karton : (int) ($nilai['kuota'][$detail->id_detail_forecast] ?? 0);
+                $kuota[$detail->id_detail_forecast] = (int) ($nilai['kuota'][$detail->id_detail_forecast] ?? 0);
                 if ($kuota[$detail->id_detail_forecast] > $detail->jumlah_karton) {
                     $galat['kuota.'.$detail->id_detail_forecast] = $detail->produk->kode_sku.': kuota tidak boleh melebihi usulan ('.number_format($detail->jumlah_karton, 0, ',', '.').' karton).';
                 }
             }
             $total = array_sum($kuota);
-            $sisa = $this->sisaKapasitas($forecast);
             $dikurangi = $forecast->detailForecastRecords->contains(fn ($d) => $kuota[$d->id_detail_forecast] < $d->jumlah_karton);
 
             if ($final && $total < 1) {
                 $galat['kuota'] = 'Total kuota harus lebih dari 0 karton.';
-            }
-            if ($final && $total > $sisa) {
-                $galat['kuota'] = 'Total kuota '.number_format($total, 0, ',', '.').' karton melebihi sisa kapasitas pabrik ('.number_format($sisa, 0, ',', '.').' karton). Kurangi kuota beberapa SKU atau gunakan "Sesuaikan ke Kapasitas".';
             }
             if ($final && $dikurangi && mb_strlen($catatan) < 5) {
                 $galat['catatan'] = 'Isi catatan penyesuaian (minimal 5 karakter) karena ada kuota SKU yang dikurangi dari usulan.';
@@ -282,34 +282,20 @@ class LogistikEPOController extends Controller
         return $pengguna instanceof Pengguna && $pengguna->status_aktif ? $pengguna : null;
     }
 
-    /** Total kuota (karton) yang sudah ditetapkan ke distributor lain pada sebuah periode. */
-    private function kapasitasTerpakai(CarbonInterface $periode, ?int $kecualiForecast = null): int
-    {
-        return EpoService::kapasitasTerpakai($periode, $kecualiForecast);
-    }
-
-    private function sisaKapasitas(Forecast $forecast): int
-    {
-        return EpoService::sisaKapasitasForecast($forecast);
-    }
-
     /** @return list<array{label: string, lolos: bool}> */
     private function pemeriksaan(PurchaseOrder $po): array
     {
         $forecast = $po->forecast;
-        $kuota = $forecast->detailForecastRecords->keyBy('id_produk');
-        $lain = $forecast->purchaseOrderRecords
-            ->where('id_po', '!=', $po->id_po)
-            ->whereIn('status', [self::STATUS_DIAJUKAN, self::STATUS_DIPROSES, self::STATUS_DISETUJUI])
-            ->flatMap(fn (PurchaseOrder $o) => $o->detailPoRecordsAsPo)
-            ->groupBy('id_produk')->map(fn (Collection $b) => (int) $b->sum('jumlah_karton'));
+        $sisaKuota = EpoService::sisaKuota($forecast, $po->id_po);
         $total = (int) $po->detailPoRecordsAsPo->sum('jumlah_karton');
 
         return [
-            ['label' => 'Kuantitas tiap SKU tidak melebihi sisa kuota forecast',
-                'lolos' => $po->detailPoRecordsAsPo->every(fn ($d) => $d->jumlah_karton <= max(0, (int) ($kuota[$d->id_produk]->jumlah_disetujui ?? 0) - (int) ($lain[$d->id_produk] ?? 0)))],
-            ['label' => 'Seluruh produk tercantum pada forecast yang disetujui', 'lolos' => $po->detailPoRecordsAsPo->every(fn ($d) => $kuota->has($d->id_produk))],
-            ['label' => 'Total pesanan memenuhi minimum order '.number_format(self::MINIMUM_ORDER_KARTON, 0, ',', '.').' karton', 'lolos' => $total >= self::MINIMUM_ORDER_KARTON],
+            ['label' => 'Kuantitas tiap SKU tidak melebihi saldo kuota kumulatif yang disetujui',
+                'lolos' => $po->detailPoRecordsAsPo->every(fn ($d) => $d->jumlah_karton <= (int) ($sisaKuota[$d->id_produk] ?? 0))],
+            ['label' => 'Setiap SKU memiliki kuota disetujui yang masih tersedia',
+                'lolos' => $po->detailPoRecordsAsPo->every(fn ($d) => (int) ($sisaKuota[$d->id_produk] ?? 0) > 0)],
+            ['label' => 'Total pesanan berupa kontainer penuh (kelipatan '.number_format(self::KARTON_PER_KONTAINER, 0, ',', '.').' karton)',
+                'lolos' => EpoService::isFullContainerOrder($total)],
             ['label' => 'Forecast induk berstatus Disetujui', 'lolos' => $forecast->status === self::STATUS_DISETUJUI],
             ['label' => 'Distributor aktif dan memiliki nomor MoU', 'lolos' => (bool) $forecast->distributor->status_aktif && filled($forecast->distributor->nomor_mou)],
         ];

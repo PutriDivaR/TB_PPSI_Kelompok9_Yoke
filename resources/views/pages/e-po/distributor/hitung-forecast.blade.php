@@ -54,71 +54,78 @@
         <div class="max-w-2xl">
             <span class="inline-flex items-center gap-2 rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-red-600">
                 <i class="fa-solid fa-calendar-days"></i>
-                Tahap Forecast
-                &middot; {{ $tahunFiskal ? 'FY-'.$tahunFiskal->tanggal_mulai->year : 'Tahun fiskal belum terdaftar' }}
-                &middot; Periode {{ $tanggalEpo($periode, 'F Y') }}
+                Target dalam
+                &middot; {{ $tahunFiskal ? 'FY-'.$tahunFiskal->tanggal_mulai->year.'/'.$tahunFiskal->tanggal_selesai->year : 'Tahun fiskal belum terdaftar' }}
             </span>
-            <h2 class="mt-3 text-xl font-bold text-slate-900">Mulai Penyusunan Estimasi Kebutuhan Produk</h2>
+            <h2 class="mt-3 text-xl font-bold text-slate-900">Forecast Bulanan untuk Target Kedatangan</h2>
             <p class="mt-1 text-sm text-slate-600">
-                Sistem menghitung kebutuhan dalam <b>karton</b> dari histori Sell-Out {{ $jumlahBulan ?? 3 }} bulan terakhir
-                sebagai baseline untuk <b>Target Kedatangan {{ $tanggalEpo($periode, 'F Y') }}</b>. Forecast dibuat terpisah per bulan
-                dalam horizon perencanaan 2–7 bulan ke depan.
+                Pilih bulan kedatangan yang ingin direncanakan. Sistem memprediksi sell-out tiap SKU untuk bulan itu dari histori FY pada bulan yang sama.
+                Setelah Logistik menyetujui kuota, target bulan ini diteruskan ke E-PO.
             </p>
             @if (! $bisaMengajukanPeriode)
                 <p class="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                    Periode ini berada di luar horizon Forecast yang dapat diajukan saat ini. Pilih target dalam rentang 2–7 bulan ke depan atau buka riwayat melalui tab di bawah.
+                    @if ($periode->lessThan(now()->startOfMonth()))
+                        Periode lampau. Anda tetap dapat melihat pratinjau prediksi, tetapi tidak dapat mengajukannya kembali.
+                    @else
+                        Pengajuan dibuka untuk target kedatangan 2–7 bulan ke depan agar tersedia waktu untuk persiapan.
+                    @endif
                 </p>
             @endif
             <div class="mt-4 flex flex-wrap gap-3">
                 @if (! $bisaMengajukanPeriode)
-                    <span class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-5 py-2.5 text-sm font-semibold text-slate-500">
-                        <i class="fa-solid fa-lock"></i>
-                        Periode Sudah Lewat
-                    </span>
-                @elseif (! $forecastTarget || $forecastTarget->status === 'Draft')
+                    @if ($tahunFiskal)
+                        <a href="{{ route('e-po.distributor.ajukan-forecast', ['periode' => $periode->format('Y-m')]) }}"
+                           class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                            <i class="fa-solid fa-chart-line"></i>
+                            {{ $forecastTarget ? 'Lihat Forecast Tersimpan' : 'Lihat Pratinjau Prediksi' }}
+                        </a>
+                    @else
+                        <span class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-5 py-2.5 text-sm font-semibold text-slate-500">
+                            <i class="fa-solid fa-lock"></i>
+                            Tahun fiskal belum tersedia
+                        </span>
+                    @endif
+                @else
                     <a href="{{ route('e-po.distributor.ajukan-forecast', ['periode' => $periode->format('Y-m')]) }}"
                        class="inline-flex items-center gap-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-bold px-5 py-2.5">
                         <i class="fa-solid fa-calculator"></i>
-                        {{ $forecastTarget ? 'Lanjutkan Draft' : 'Hitung Forecast Baru' }}
+                        {{ $forecastTarget?->status === 'Draft' ? 'Lanjutkan Forecast' : ($dapatRevisiForecastTarget ? 'Revisi Forecast' : ($forecastTarget ? 'Lihat Forecast' : 'Hitung Forecast')) }}
                     </a>
-                @elseif ($forecastTarget->status === 'Disetujui' && $siapInputEpo)
+                @endif
+                @if ($forecastTarget?->status === 'Disetujui' && $siapInputEpo)
                     <a href="{{ route('e-po.distributor.input-epo', ['forecast' => $forecastTarget->id_forecast]) }}"
                        class="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-5 py-2.5">
                         <i class="fa-solid fa-cart-shopping"></i>
                         Lanjutkan ke Input E-PO
                     </a>
                 @endif
-                @if ($realisasi)
+                @if ($poTerakhir)
                     <div class="rounded-lg border border-slate-200 px-4 py-2 text-xs text-slate-600">
-                        Realisasi terakhir: {{ $realisasi['persen'] }}%
-                        ({{ number_format($realisasi['dipesan'], 0, ',', '.') }}
-                        / {{ number_format($realisasi['kuota'], 0, ',', '.') }} karton)
+                        PO terakhir disetujui: <b>{{ $poTerakhir->nomor_po }}</b> untuk
+                        {{ $tanggalEpo($poTerakhir->forecast->periode, 'F Y') }} ·
+                        {{ number_format($poTerakhir->total_karton ?? 0, 0, ',', '.') }} karton
                     </div>
                 @endif
             </div>
         </div>
         <form method="GET" action="{{ route('e-po.distributor.hitung-forecast') }}" class="w-full max-w-xs rounded-xl border border-slate-200 p-4">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pilih Target Kedatangan</p>
-            <p class="mt-0.5 text-[11px] text-slate-500">Forecast dapat direncanakan 2–7 bulan ke depan. Bulan lama tetap tersedia untuk melihat riwayat.</p>
-            <select name="periode" onchange="this.form.submit()" class="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                <optgroup label="Riwayat / hanya-baca">
+            <label for="target-periode" class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pilih Target Kedatangan</label>
+            <p class="mt-0.5 text-[11px] text-slate-500">Forecast dihitung khusus untuk satu bulan target.</p>
+            <select id="target-periode" name="periode" onchange="this.form.submit()" class="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                 @foreach ($periodePilihan as $pilihan)
-                    @if ($pilihan->lessThan($periodeMinimumForecast))
                     <option value="{{ $pilihan->format('Y-m') }}" @selected($pilihan->format('Y-m') === $periode->format('Y-m'))>
-                        {{ $tanggalEpo($pilihan, 'F Y') }} — Lihat riwayat
+                        {{ $tanggalEpo($pilihan, 'F Y') }}
+                        @if ($pilihan->betweenIncluded($periodeMinimumForecast, $periodeMaximumForecast))
+                            — Bisa diajukan
+                        @elseif ($pilihan->lessThan(now()->startOfMonth()))
+                            — Lihat pratinjau
+                        @elseif ($pilihan->greaterThan(now()->startOfMonth()))
+                            — Pengajuan belum dibuka
+                        @else
+                            — Target terlalu dekat
+                        @endif
                     </option>
-                    @endif
                 @endforeach
-                </optgroup>
-                <optgroup label="Rolling Forecast 2–7 bulan">
-                @foreach ($periodePilihan as $pilihan)
-                    @if ($pilihan->greaterThanOrEqualTo($periodeMinimumForecast) && $pilihan->lessThanOrEqualTo($periodeMaximumForecast))
-                    <option value="{{ $pilihan->format('Y-m') }}" @selected($pilihan->format('Y-m') === $periode->format('Y-m'))>
-                        {{ $tanggalEpo($pilihan, 'F Y') }} — Target kedatangan
-                    </option>
-                    @endif
-                @endforeach
-                </optgroup>
             </select>
         </form>
     </div>
@@ -148,6 +155,13 @@
                     <p class="text-xs text-blue-700"><i class="fa-solid fa-spinner mr-1"></i> Sedang ditinjau oleh Logistik Pusat.</p>
                 @elseif ($forecastTarget->status === 'Disetujui' && $siapInputEpo)
                     <p class="text-xs text-emerald-700"><i class="fa-solid fa-check-circle mr-1"></i> Kuota tersedia. Anda dapat membuat E-PO.</p>
+                @elseif ($forecastTarget->status === 'Disetujui')
+                    <p class="text-xs text-amber-700">
+                        <i class="fa-solid fa-circle-info mr-1"></i>
+                        Saldo target ini {{ number_format($saldoKuotaTarget, 0, ',', '.') }} karton.
+                        Minimum satu E-PO {{ number_format(\App\Services\EpoService::MINIMUM_ORDER_KARTON, 0, ',', '.') }} karton;
+                        sisa tetap terbawa dan dapat digabung dengan kuota target berikutnya.
+                    </p>
                 @endif
             </div>
 
@@ -177,7 +191,10 @@
                     Riwayat Forecast <span class="ml-1 rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-700">{{ $riwayat->count() }}</span>
                 </button>
                 <button type="button" @click="tab='epo'" class="border-b-2 pb-3 font-bold transition" :class="tab==='epo' ? 'border-red-600 text-red-600' : 'border-transparent text-slate-500'">
-                    Pengajuan E-PO <span class="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] text-white">{{ $riwayatEpo->count() }}</span>
+                    E-PO aktif <span class="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] text-white">{{ $riwayatEpo->count() }}</span>
+                </button>
+                <button type="button" @click="tab='selesai'" class="border-b-2 pb-3 font-bold transition" :class="tab==='selesai' ? 'border-red-600 text-red-600' : 'border-transparent text-slate-500'">
+                    Riwayat selesai <span class="ml-1 rounded-full bg-emerald-600 px-1.5 text-[10px] text-white">{{ $riwayatEpoSelesai->count() }}</span>
                 </button>
             </div>
             <div class="relative pb-3">
@@ -242,7 +259,10 @@
                             <td class="px-4 py-3 text-right font-semibold">{{ number_format($po->total_karton, 0, ',', '.') }}</td>
                             <td class="px-4 py-3 text-right">Rp {{ number_format($po->total_nilai, 0, ',', '.') }}</td>
                             <td class="px-4 py-3 text-slate-500">{{ $tanggalEpo($po->tanggal_pengajuan, 'd M Y, H:i') }}</td>
-                            <td class="px-4 py-3"><span class="inline-block rounded px-2 py-1 text-[10px] font-bold {{ $bp['class'] }}">&#9679; {{ $bp['label'] }}</span></td>
+                            <td class="px-4 py-3">
+                                <span class="inline-block rounded px-2 py-1 text-[10px] font-bold {{ $bp['class'] }}">&#9679; {{ $bp['label'] }}</span>
+                                <span class="mt-1 block text-[10px] text-slate-500">{{ $po->penerimaan['status'] }}</span>
+                            </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($po->status === 'Draft')
                                     <a href="{{ route('e-po.distributor.input-epo') }}" class="rounded border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><i class="fa-regular fa-pen-to-square mr-1"></i>Lanjutkan</a>
@@ -253,6 +273,37 @@
                         </tr>
                     @empty
                         <tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada pengajuan E-PO.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <div x-show="tab==='selesai'" style="display:none" class="overflow-x-auto">
+            <table class="w-full min-w-[920px] text-sm">
+                <thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th class="px-4 py-3 text-left">Nomor PO</th>
+                        <th class="px-4 py-3 text-left">Target Kedatangan</th>
+                        <th class="px-4 py-3 text-right">Volume (Karton)</th>
+                        <th class="px-4 py-3 text-right">Nilai E-PO</th>
+                        <th class="px-4 py-3 text-left">Penerimaan</th>
+                        <th class="px-4 py-3 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse ($riwayatEpoSelesai as $po)
+                        <tr class="hover:bg-slate-50" x-show="@js(strtolower($po->nomor_po.' '.$tanggalEpo($po->forecast->periode, 'F Y')))->includes(q.toLowerCase())">
+                            <td class="px-4 py-3 font-mono text-xs font-bold text-red-600">{{ $po->nomor_po }}</td>
+                            <td class="px-4 py-3">{{ $tanggalEpo($po->forecast->periode, 'F Y') }}</td>
+                            <td class="px-4 py-3 text-right font-semibold">{{ number_format($po->total_karton, 0, ',', '.') }}</td>
+                            <td class="px-4 py-3 text-right">Rp {{ number_format($po->total_nilai, 0, ',', '.') }}</td>
+                            <td class="px-4 py-3 text-emerald-700">{{ $po->penerimaan['status'] }}</td>
+                            <td class="px-4 py-3 text-center">
+                                <a href="{{ route('e-po.distributor.epo-selesai', $po) }}" class="rounded border border-slate-200 px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"><i class="fa-regular fa-eye mr-1"></i>Lihat Status</a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada E-PO yang selesai diterima.</td></tr>
                     @endforelse
                 </tbody>
             </table>

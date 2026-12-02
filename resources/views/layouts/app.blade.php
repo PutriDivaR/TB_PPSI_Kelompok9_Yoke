@@ -14,17 +14,17 @@
       @open-logout-modal.window="showLogoutModal = true"
       @open-profile-modal.window="showProfileModal = true">
 
-    <div class="min-h-screen flex flex-col">
+    <div class="min-h-screen flex flex-col app-layout-root">
         <!-- Header Atas (Sekarang Sudah Dipasang) -->
         @include('layouts.partials.header')
 
-        <div class="flex flex-1 pt-16">
+        <div class="flex flex-1 pt-16 app-content-layout">
             <!-- Sidebar Navigation -->
             @include('layouts.partials.sidebar')
 
             <!-- Main Content Area & Footer -->
-            <div :class="sidebarOpen ? 'ml-64' : 'ml-0'" class="min-w-0 flex-1 flex flex-col min-h-[calc(100vh-4rem)] transition-all duration-300">
-                <main class="flex-1 p-4 lg:p-8">
+            <div :class="sidebarOpen ? 'ml-64' : 'ml-0'" class="min-w-0 flex-1 flex flex-col min-h-[calc(100vh-4rem)] transition-all duration-300 app-content-panel">
+                <main class="flex-1 p-4 lg:p-8 app-content-main">
                     @yield('content')
                 </main>
                 @include('layouts.partials.footer')
