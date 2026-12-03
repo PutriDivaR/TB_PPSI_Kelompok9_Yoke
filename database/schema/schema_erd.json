@@ -324,6 +324,24 @@
           "unique": false,
           "type": "VARCHAR(40)",
           "nullable": true
+        },
+        {
+          "name": "target_tahunan",
+          "w": true,
+          "pk": false,
+          "fk": null,
+          "unique": false,
+          "type": "INT",
+          "nullable": true
+        },
+        {
+          "name": "persen_seasonal",
+          "w": true,
+          "pk": false,
+          "fk": null,
+          "unique": false,
+          "type": "INT",
+          "nullable": true
         }
       ],
       "skf": "SKF 4"

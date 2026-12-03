@@ -16,6 +16,8 @@ class TahunFiskalFactory extends Factory
             'tanggal_mulai' => '2026-10-01',
             'tanggal_selesai' => '2027-09-30',
             'status' => null,
+            'target_tahunan' => null,
+            'persen_seasonal' => null,
         ];
     }
 }

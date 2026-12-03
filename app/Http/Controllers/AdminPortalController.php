@@ -9,7 +9,9 @@ use App\Models\Peran;
 use App\Models\Produk;
 use App\Models\TahunFiskal;
 use App\Models\Wilayah;
+use App\Services\TahunFiskalService;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -522,55 +524,164 @@ class AdminPortalController extends Controller
 
     // ==================== 4. TAHUN FISKAL ====================
 
-    public function tahunFiskal()
+    public function tahunFiskal(Request $request, TahunFiskalService $tahunFiskalService)
     {
         $fiscalPeriods = TahunFiskal::orderBy('tanggal_mulai', 'desc')->get();
+        $basisRealisasi = $request->query('basis') === TahunFiskalService::BASIS_SELL_IN
+            ? TahunFiskalService::BASIS_SELL_IN
+            : TahunFiskalService::BASIS_SELL_OUT;
 
-        return view('pages.admin.tahun-fiskal', compact('fiscalPeriods'));
+        $acuanInput = $request->query('acuan');
+        $acuanTanggal = is_string($acuanInput) && preg_match('/^\d{4}-\d{2}$/', $acuanInput)
+            ? CarbonImmutable::createFromFormat('!Y-m', $acuanInput)->startOfMonth()
+            : CarbonImmutable::now()->startOfMonth();
+
+        $ringkasanPerFiskal = $fiscalPeriods->mapWithKeys(
+            fn (TahunFiskal $p) => [
+                $p->id_tahun_fiskal => $tahunFiskalService->ringkasanSemester($p, null, $acuanTanggal, $basisRealisasi),
+            ]
+        );
+        $faseBerjalan = TahunFiskal::faseUntukTanggal(now());
+
+        return view('pages.admin.tahun-fiskal', compact(
+            'fiscalPeriods',
+            'ringkasanPerFiskal',
+            'faseBerjalan',
+            'basisRealisasi',
+            'acuanTanggal'
+        ));
     }
 
     public function storeTahunFiskal(Request $request)
     {
         $nilai = $request->validate([
             'tahun_mulai' => ['required', 'integer', 'min:2020', 'max:2050'],
+            'target_tahunan' => ['nullable', 'integer', 'min:1', 'max:99999999'],
+            'persen_seasonal' => ['nullable', 'integer', 'min:1', 'max:99'],
         ], [
             'tahun_mulai.required' => 'Tahun mulai wajib diisi (contoh: 2028).',
+            'target_tahunan.min' => 'Target penjualan tahunan minimal 1 karton.',
+            'persen_seasonal.min' => 'Acuan porsi Seasonal Time minimal 1%.',
+            'persen_seasonal.max' => 'Acuan porsi Seasonal Time maksimal 99%.',
         ]);
 
         $tahunMulai = (int) $nilai['tahun_mulai'];
         $tglMulai = Carbon::create($tahunMulai, 10, 1)->toDateString();
         $tglSelesai = Carbon::create($tahunMulai + 1, 9, 30)->toDateString();
 
-        $exists = TahunFiskal::where('tanggal_mulai', $tglMulai)->exists();
-        if ($exists) {
-            return redirect()->back()->withInput()->with('error', "Periode tahun fiskal {$tahunMulai}/".($tahunMulai + 1).' sudah ada.');
+        $overlap = TahunFiskal::query()
+            ->whereDate('tanggal_mulai', '<=', $tglSelesai)
+            ->whereDate('tanggal_selesai', '>=', $tglMulai)
+            ->exists();
+        if ($overlap) {
+            return redirect()->back()->withInput()->with('error', "Periode tahun fiskal {$tahunMulai}/".($tahunMulai + 1).' sudah terdaftar atau bertumpang tindih dengan periode yang ada.');
         }
 
-        DB::transaction(function () use ($tglMulai, $tglSelesai) {
+        $targetTahunan = isset($nilai['target_tahunan']) ? (int) $nilai['target_tahunan'] : null;
+        $persenSeasonal = isset($nilai['persen_seasonal'])
+            ? (int) $nilai['persen_seasonal']
+            : ($targetTahunan !== null ? TahunFiskal::TARGET_PORSI_SEASONAL_DEFAULT : null);
+
+        DB::transaction(function () use ($tglMulai, $tglSelesai, $targetTahunan, $persenSeasonal) {
             TahunFiskal::create([
                 'tanggal_mulai' => $tglMulai,
                 'tanggal_selesai' => $tglSelesai,
-                'status' => 'Draf',
+                'status' => TahunFiskal::STATUS_DRAF,
+                'target_tahunan' => $targetTahunan,
+                'persen_seasonal' => $persenSeasonal,
             ]);
 
             $this->logAction('Tahun Fiskal', 'Tambah');
         });
 
         return redirect()->route('admin.tahun-fiskal')
-            ->with('success', "Draf periode tahun fiskal {$tahunMulai}/".($tahunMulai + 1).' berhasil dibuat.');
+            ->with('success', "Draf periode tahun fiskal {$tahunMulai}/".($tahunMulai + 1).' (siklus 1 Oktober – 30 September) berhasil dibuat.');
+    }
+
+    public function updateTargetTahunFiskal(Request $request, TahunFiskal $tahunFiskal)
+    {
+        if ($tahunFiskal->status === TahunFiskal::STATUS_SELESAI) {
+            return redirect()->back()->with('error', "Tahun fiskal {$tahunFiskal->label} sudah berstatus Selesai (tutup buku) sehingga target perencanaannya tidak dapat diubah.");
+        }
+
+        $nilai = $request->validate([
+            'target_tahunan' => ['required', 'integer', 'min:1', 'max:99999999'],
+            'persen_seasonal' => ['nullable', 'integer', 'min:1', 'max:99'],
+        ], [
+            'target_tahunan.required' => 'Target penjualan tahunan (karton) wajib diisi.',
+            'target_tahunan.integer' => 'Target penjualan tahunan harus berupa bilangan bulat karton.',
+            'target_tahunan.min' => 'Target penjualan tahunan minimal 1 karton.',
+            'persen_seasonal.min' => 'Acuan porsi Seasonal Time minimal 1%.',
+            'persen_seasonal.max' => 'Acuan porsi Seasonal Time maksimal 99%.',
+        ]);
+
+        DB::transaction(function () use ($tahunFiskal, $nilai) {
+            $locked = TahunFiskal::query()->lockForUpdate()->findOrFail($tahunFiskal->id_tahun_fiskal);
+            $locked->update([
+                'target_tahunan' => (int) $nilai['target_tahunan'],
+                'persen_seasonal' => isset($nilai['persen_seasonal'])
+                    ? (int) $nilai['persen_seasonal']
+                    : ($locked->persen_seasonal ?? TahunFiskal::TARGET_PORSI_SEASONAL_DEFAULT),
+            ]);
+
+            $this->logAction('Tahun Fiskal', 'Perbarui Target');
+        });
+
+        return redirect()->back()->with(
+            'success',
+            "Target penjualan tahunan periode {$tahunFiskal->label} diperbarui menjadi ".number_format((int) $nilai['target_tahunan'], 0, ',', '.').' karton. Estimasi Latest Estimate telah dihitung ulang berdasarkan realisasi aktual.'
+        );
     }
 
     public function activateTahunFiskal(TahunFiskal $tahunFiskal)
     {
-        $label = $tahunFiskal->tanggal_mulai->format('Y').'/'.$tahunFiskal->tanggal_selesai->format('Y');
+        $label = $tahunFiskal->label;
+
+        if ($tahunFiskal->status === TahunFiskal::STATUS_AKTIF) {
+            return redirect()->back()->with('error', "Periode tahun fiskal {$label} sudah berstatus Aktif.");
+        }
+
+        if ($tahunFiskal->status === TahunFiskal::STATUS_SELESAI) {
+            return redirect()->back()->with('error', "Periode tahun fiskal {$label} sudah ditutup buku (Selesai) dan tidak dapat diaktifkan kembali.");
+        }
+
+        if ($tahunFiskal->tanggal_mulai->startOfDay()->greaterThan(now()->startOfDay())) {
+            return redirect()->back()->with(
+                'error',
+                "Periode {$label} belum dapat diaktifkan sebelum tanggal mulainya (".$tahunFiskal->tanggal_mulai->translatedFormat('d F Y').').'
+            );
+        }
+
         DB::transaction(function () use ($tahunFiskal) {
-            TahunFiskal::where('status', 'Aktif')->update(['status' => 'Selesai']);
-            $tahunFiskal->update(['status' => 'Aktif']);
-            $this->logAction('Tahun Fiskal', 'Ubah');
+            TahunFiskal::query()->where('status', TahunFiskal::STATUS_AKTIF)->lockForUpdate()->update(['status' => TahunFiskal::STATUS_SELESAI]);
+            $locked = TahunFiskal::query()->lockForUpdate()->findOrFail($tahunFiskal->id_tahun_fiskal);
+            $locked->update(['status' => TahunFiskal::STATUS_AKTIF]);
+            $this->logAction('Tahun Fiskal', 'Aktifkan');
         });
 
         return redirect()->back()
-            ->with('success', "Periode tahun fiskal {$label} sekarang resmi aktif sebagai acuan operasional.");
+            ->with('success', "Periode tahun fiskal {$label} sekarang resmi Aktif. Transaksi lama tetap terikat pada tahun fiskal saat dibuat.");
+    }
+
+    public function deleteTahunFiskal(TahunFiskal $tahunFiskal)
+    {
+        $label = $tahunFiskal->label;
+
+        if ($tahunFiskal->status !== TahunFiskal::STATUS_DRAF && $tahunFiskal->status !== null) {
+            return redirect()->back()->with('error', "Tahun fiskal {$label} berstatus {$tahunFiskal->status} sehingga tidak dapat dihapus.");
+        }
+
+        if ($tahunFiskal->forecastRecords()->exists()) {
+            return redirect()->back()->with('error', "Tahun fiskal {$label} sudah digunakan pada data Forecast sehingga tidak dapat dihapus.");
+        }
+
+        DB::transaction(function () use ($tahunFiskal) {
+            $tahunFiskal->delete();
+            $this->logAction('Tahun Fiskal', 'Hapus');
+        });
+
+        return redirect()->back()
+            ->with('success', "Draf tahun fiskal {$label} berhasil dihapus.");
     }
 
     // ==================== 5. LOG AKTIVITAS ====================
