@@ -38,8 +38,12 @@ CREATE TABLE `tahun_fiskal` (
   `tanggal_mulai` DATE NOT NULL,
   `tanggal_selesai` DATE NOT NULL,
   `status` VARCHAR(40) NULL,
+  `target_tahunan` INT NULL,
+  `persen_seasonal` INT NULL,
   PRIMARY KEY (`id_tahun_fiskal`),
-  CONSTRAINT `ck_tahun_fiskal_1` CHECK (tanggal_selesai >= tanggal_mulai)
+  CONSTRAINT `ck_tahun_fiskal_1` CHECK (tanggal_selesai >= tanggal_mulai),
+  CONSTRAINT `ck_tahun_fiskal_2` CHECK (target_tahunan IS NULL OR target_tahunan > 0),
+  CONSTRAINT `ck_tahun_fiskal_3` CHECK (persen_seasonal IS NULL OR (persen_seasonal >= 1 AND persen_seasonal <= 99))
 ) ENGINE=InnoDB;
 
 CREATE TABLE `distributor` (

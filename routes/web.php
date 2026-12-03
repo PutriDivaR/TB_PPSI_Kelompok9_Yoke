@@ -48,7 +48,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/tahun-fiskal', 'tahunFiskal')->name('tahun-fiskal');
         Route::post('/tahun-fiskal', 'storeTahunFiskal')->name('tahun-fiskal.store');
+        Route::put('/tahun-fiskal/{tahunFiskal}/target', 'updateTargetTahunFiskal')->name('tahun-fiskal.update-target');
         Route::post('/tahun-fiskal/{tahunFiskal}/aktifkan', 'activateTahunFiskal')->name('tahun-fiskal.activate');
+        Route::delete('/tahun-fiskal/{tahunFiskal}', 'deleteTahunFiskal')->name('tahun-fiskal.delete');
 
         Route::get('/log-aktivitas', 'logAktivitas')->name('log-aktivitas');
     });

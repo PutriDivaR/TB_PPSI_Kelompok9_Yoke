@@ -46,19 +46,22 @@
         </div>
 
         {{-- TAHUN FISKAL --}}
-        @php $activePeriod = $fiscalPeriods->firstWhere('status', 'Aktif'); @endphp
+        @php
+            $activePeriod = $fiscalPeriods->firstWhere('status', 'Aktif');
+            $faseSekarang = \App\Models\TahunFiskal::faseUntukTanggal(now());
+        @endphp
         <div class="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs hover:shadow-sm transition">
             <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">TAHUN FISKAL</div>
             <div class="mt-2 text-3xl font-black text-slate-900 tracking-tight">
                 @if($activePeriod)
-                    {{ $activePeriod->tanggal_mulai->format('Y') }}/{{ $activePeriod->tanggal_selesai->format('Y') }}
+                    {{ $activePeriod->label }}
                 @else
                     —
                 @endif
             </div>
             <div class="mt-1 text-xs text-slate-500">
                 @if($activePeriod)
-                    {{ $activePeriod->status }}
+                    {{ $activePeriod->status }} &middot; {{ $faseSekarang['nama_singkat'] }}
                 @else
                     Belum ada periode aktif
                 @endif
