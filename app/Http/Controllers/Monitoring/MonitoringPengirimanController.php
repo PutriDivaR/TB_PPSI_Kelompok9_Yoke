@@ -22,6 +22,26 @@ use Illuminate\Validation\ValidationException;
 
 class MonitoringPengirimanController extends Controller implements HasMiddleware
 {
+    /**
+     * Standar total siklus pengiriman perusahaan: 30 hari kalender sejak PO terbit.
+     */
+    public const TOTAL_CYCLE_SLA_DAYS = 30;
+
+    /**
+     * Standar batas waktu maksimal (hari) untuk tiap tahapan milestone (total = 30 hari).
+     *
+     * @var array<int, array{nama: string, sla_hari: int}>
+     */
+    public const MILESTONE_SLA_CONFIG = [
+        1 => ['nama' => 'Booking Dikonfirmasi', 'sla_hari' => 3],
+        2 => ['nama' => 'Muat di Pelabuhan Asal', 'sla_hari' => 5],
+        3 => ['nama' => 'Dalam Perjalanan', 'sla_hari' => 2],
+        4 => ['nama' => 'Tiba di Pelabuhan Tujuan', 'sla_hari' => 10],
+        5 => ['nama' => 'Barang Diantar Jalur Darat', 'sla_hari' => 3],
+        6 => ['nama' => 'Barang Sudah Sampai', 'sla_hari' => 4],
+        7 => ['nama' => 'Selesai', 'sla_hari' => 3],
+    ];
+
     public static function middleware(): array
     {
         return [];
@@ -67,6 +87,180 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
         abort_unless($this->resolveRole($request) === 'distributor', 403);
         $distributorId = $this->resolveDistributorId();
         abort_unless((int) $shipment->po()->with('forecast')->firstOrFail()->forecast->id_distributor === $distributorId, 403);
+    }
+
+    /**
+     * Daftar 7 standar nama tahap milestone pengiriman.
+     *
+     * @return array<int, string>
+     */
+    private function milestoneStagesMap(): array
+    {
+        return collect(self::MILESTONE_SLA_CONFIG)
+            ->mapWithKeys(fn (array $config, int $urutan) => [$urutan => $config['nama']])
+            ->all();
+    }
+
+    /**
+     * Hitung rekomendasi ETA awal (30 hari setelah PO disetujui/diajukan),
+     * diselaraskan dengan bulan target forecast PO.
+     */
+    public function suggestedEtaForPo(PurchaseOrder $po): string
+    {
+        $poDate = $po->tanggal_disetujui ?? $po->tanggal_pengajuan ?? now();
+        $rawEta = Carbon::parse($poDate)->addDays(self::TOTAL_CYCLE_SLA_DAYS);
+
+        if ($po->forecast?->periode) {
+            $targetStart = Carbon::parse($po->forecast->periode)->startOfMonth();
+            $targetEnd = $targetStart->copy()->endOfMonth();
+
+            if ($rawEta->lt($targetStart)) {
+                return $targetStart->toDateString();
+            }
+            if ($rawEta->gt($targetEnd)) {
+                return $targetEnd->toDateString();
+            }
+        }
+
+        return $rawEta->toDateString();
+    }
+
+    /**
+     * Evaluasi keterlambatan pengiriman berbasis 2 lapisan:
+     * 1. ETA global (eta_awal vs eta_terkini vs tanggal aktual / hari ini).
+     * 2. Standar SLA per milestone (total siklus 30 hari).
+     *
+     * @return array{
+     *     is_terlambat: bool,
+     *     is_berisiko: bool,
+     *     sudah_tiba: bool,
+     *     hari_terlambat_eta: int,
+     *     hari_revisi_eta: int,
+     *     hari_lewat_sla_berjalan: int,
+     *     tahap_berisiko: ?string,
+     *     milestone_sla: array<int, array{urutan: int, sla_hari: int, durasi_hari: ?int, lewat_hari: int, status: string}>,
+     *     ringkasan_alasan: string
+     * }
+     */
+    private function evaluasiKeterlambatan(Pengiriman $shipment, ?Carbon $referenceDate = null): array
+    {
+        $today = ($referenceDate ?? Carbon::today())->copy()->startOfDay();
+        $milestones = $shipment->milestonePengirimanRecords->sortBy('urutan')->values();
+        $sudahSelesai = $shipment->status === 'Selesai';
+        $sudahTiba = in_array($shipment->status, ['Sampai di Gudang', 'Diterima Sebagian', 'Selesai'], true)
+            || $milestones->where('urutan', '>=', 6)->isNotEmpty();
+
+        $etaAwal = Carbon::parse($shipment->eta_awal)->startOfDay();
+        $etaTerkini = Carbon::parse($shipment->eta_terkini)->startOfDay();
+        $hariRevisiEta = max(0, (int) $etaAwal->diffInDays($etaTerkini, false));
+
+        $milestoneTiba = $milestones->firstWhere('urutan', 6);
+        $tanggalBandingEta = $sudahTiba
+            ? Carbon::parse($milestoneTiba?->tanggal_pembaruan ?? $shipment->penerimaanBarangRecord?->tanggal_terima ?? $etaTerkini)->startOfDay()
+            : $today;
+
+        $hariTerlambatEta = max(0, (int) $etaTerkini->diffInDays($tanggalBandingEta, false));
+        $hariTerlambatEtaAwal = max(0, (int) $etaAwal->diffInDays($tanggalBandingEta, false));
+
+        // Evaluasi SLA setiap milestone yang sudah tercatat
+        $milestoneSla = [];
+        $prevDate = $shipment->po?->tanggal_disetujui ?? $shipment->po?->tanggal_pengajuan;
+        $adaMilestoneLewatSla = false;
+        $detailPelanggaranSla = [];
+
+        foreach (self::MILESTONE_SLA_CONFIG as $urutan => $config) {
+            $recorded = $milestones->firstWhere('urutan', $urutan);
+            $slaHari = $config['sla_hari'];
+
+            if ($recorded) {
+                $recordedDate = Carbon::parse($recorded->tanggal_pembaruan)->startOfDay();
+                $durasiHari = $prevDate
+                    ? max(0, (int) Carbon::parse($prevDate)->startOfDay()->diffInDays($recordedDate, false))
+                    : null;
+                $lewatHari = $durasiHari !== null ? max(0, $durasiHari - $slaHari) : 0;
+
+                if ($lewatHari > 0) {
+                    $adaMilestoneLewatSla = true;
+                    $detailPelanggaranSla[] = "{$config['nama']} (+{$lewatHari} hr dari SLA {$slaHari} hr)";
+                }
+
+                $milestoneSla[$urutan] = [
+                    'urutan' => $urutan,
+                    'sla_hari' => $slaHari,
+                    'durasi_hari' => $durasiHari,
+                    'lewat_hari' => $lewatHari,
+                    'status' => $lewatHari > 0 ? 'melewati_sla' : 'tepat_waktu',
+                ];
+
+                $prevDate = $recorded->tanggal_pembaruan;
+            } else {
+                $milestoneSla[$urutan] = [
+                    'urutan' => $urutan,
+                    'sla_hari' => $slaHari,
+                    'durasi_hari' => null,
+                    'lewat_hari' => 0,
+                    'status' => 'belum_tercatat',
+                ];
+            }
+        }
+
+        // Cek apakah milestone berjalan saat ini sudah melewati batas SLA tahap berikutnya
+        $hariLewatSlaBerjalan = 0;
+        $tahapBerisiko = null;
+        if (! $sudahSelesai) {
+            $maxUrutan = (int) ($milestones->max('urutan') ?? 0);
+            $nextUrutan = $maxUrutan + 1;
+            $lastMilestone = $milestones->last();
+
+            if ($nextUrutan <= 7 && $lastMilestone && isset(self::MILESTONE_SLA_CONFIG[$nextUrutan])) {
+                $slaNext = self::MILESTONE_SLA_CONFIG[$nextUrutan]['sla_hari'];
+                $batasNext = Carbon::parse($lastMilestone->tanggal_pembaruan)->startOfDay()->addDays($slaNext);
+                $hariLewatSlaBerjalan = max(0, (int) $batasNext->diffInDays($today, false));
+                if ($hariLewatSlaBerjalan > 0) {
+                    $tahapBerisiko = self::MILESTONE_SLA_CONFIG[$nextUrutan]['nama'];
+                }
+            }
+        }
+
+        $isTerlambat = ! $sudahSelesai && (
+            $shipment->status === 'Terlambat'
+            || (! $sudahTiba && ($hariTerlambatEta > 0 || $hariLewatSlaBerjalan > 0 || $adaMilestoneLewatSla))
+        );
+
+        $isBerisiko = ! $sudahSelesai && (
+            $isTerlambat
+            || $hariRevisiEta > 0
+            || $hariLewatSlaBerjalan > 0
+            || $adaMilestoneLewatSla
+        );
+
+        $alasan = [];
+        if ($hariTerlambatEta > 0) {
+            $alasan[] = "Melewati batas ETA terkini sebanyak {$hariTerlambatEta} hari.";
+        } elseif ($hariRevisiEta > 0) {
+            $alasan[] = "ETA direvisi mundur {$hariRevisiEta} hari dari ETA awal.";
+        }
+        if ($tahapBerisiko && $hariLewatSlaBerjalan > 0) {
+            $alasan[] = "Tahap {$tahapBerisiko} melewati batas SLA (+{$hariLewatSlaBerjalan} hari).";
+        } elseif (! empty($detailPelanggaranSla)) {
+            $alasan[] = 'Melewati SLA pada tahap: '.implode(', ', $detailPelanggaranSla).'.';
+        }
+        $lastKeterangan = $milestones->last()?->keterangan;
+        if ($alasan === [] && $lastKeterangan) {
+            $alasan[] = $lastKeterangan;
+        }
+
+        return [
+            'is_terlambat' => $isTerlambat,
+            'is_berisiko' => $isBerisiko,
+            'sudah_tiba' => $sudahTiba,
+            'hari_terlambat_eta' => max($hariTerlambatEta, $hariTerlambatEtaAwal),
+            'hari_revisi_eta' => $hariRevisiEta,
+            'hari_lewat_sla_berjalan' => $hariLewatSlaBerjalan,
+            'tahap_berisiko' => $tahapBerisiko,
+            'milestone_sla' => $milestoneSla,
+            'ringkasan_alasan' => $alasan !== [] ? implode(' ', $alasan) : 'Terdapat penyesuaian jadwal pengiriman.',
+        ];
     }
 
     /**
@@ -122,14 +316,27 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             });
         }
 
-        if ($filterStatus && $filterStatus !== 'semua') {
+        if ($filterStatus && $filterStatus !== 'semua' && $filterStatus !== 'Terlambat') {
             $query->where('status', $filterStatus);
         }
 
-        $shipments = $query->orderBy('id_pengiriman', 'desc')->get();
+        $shipments = $query->orderBy('id_pengiriman', 'desc')->get()->each(function (Pengiriman $shipment): void {
+            $shipment->setAttribute('penerimaan_lengkap', EpoService::pengirimanSelesai($shipment));
+            $shipment->setAttribute('evaluasi_sla', $this->evaluasiKeterlambatan($shipment));
+        });
+
+        if ($filterStatus === 'Terlambat') {
+            $shipments = $shipments->filter(fn (Pengiriman $s) => $s->evaluasi_sla['is_terlambat'])->values();
+        }
 
         // Hitung Ringkasan Statistik sesuai lingkup peran
-        $allShipmentsQuery = Pengiriman::with(['po.forecast.distributor.wilayah', 'detailPengirimanRecords.detailPo.produk']);
+        $allShipmentsQuery = Pengiriman::with([
+            'po.forecast.distributor.wilayah',
+            'milestonePengirimanRecords' => fn ($q) => $q->orderBy('urutan'),
+            'detailPengirimanRecords.detailPo.produk',
+            'detailPengirimanRecords.detailPenerimaanRecords',
+            'penerimaanBarangRecord',
+        ]);
         if ($currentRole === 'distributor') {
             $allShipmentsQuery->whereHas('po.forecast', function ($q) use ($distributorId) {
                 $q->where('id_distributor', $distributorId);
@@ -139,13 +346,19 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
                 $q->where('id_wilayah', 1);
             });
         }
-        $allShipments = $allShipmentsQuery->get()->each(fn (Pengiriman $shipment) => $shipment
-            ->setAttribute('penerimaan_lengkap', EpoService::pengirimanSelesai($shipment)));
+        $allShipments = $allShipmentsQuery->get()->each(function (Pengiriman $shipment): void {
+            $shipment->setAttribute('penerimaan_lengkap', EpoService::pengirimanSelesai($shipment));
+            $shipment->setAttribute('evaluasi_sla', $this->evaluasiKeterlambatan($shipment));
+        });
 
         $totalAktif = $allShipments->where('status', '!=', 'Selesai')->count();
         $dalamPerjalanan = $allShipments->where('status', 'Dalam Perjalanan')->count();
         $menungguMuat = $allShipments->where('status', 'Menunggu Muat')->count();
-        $totalTerlambat = $allShipments->where('status', 'Terlambat')->count();
+        $terlambatItems = $allShipments->filter(fn (Pengiriman $s) => $s->evaluasi_sla['is_terlambat']);
+        $totalTerlambat = $terlambatItems->count();
+        $maxHariTerlambat = (int) $terlambatItems->max(
+            fn (Pengiriman $s) => max($s->evaluasi_sla['hari_terlambat_eta'], $s->evaluasi_sla['hari_lewat_sla_berjalan'])
+        );
 
         // Volume pengiriman dalam karton
         $totalVolumeKarton = 0;
@@ -166,13 +379,48 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             ? Distributor::where('id_wilayah', 1)->get()
             : Distributor::all();
 
-        // Kontainer yang berisiko / terlambat untuk alert section
-        $delayedContainers = $allShipments->filter(function ($s) {
-            return $s->status === 'Terlambat' || Carbon::parse($s->eta_terkini)->gt(Carbon::parse($s->eta_awal));
-        });
+        // Kontainer yang berisiko / terlambat untuk alert section (real-time ETA & SLA)
+        $delayedContainers = $allShipments->filter(
+            fn (Pengiriman $s) => $s->evaluasi_sla['is_terlambat'] || $s->evaluasi_sla['is_berisiko']
+        )->values();
 
+        // Hanya PO berstatus Disetujui yang masih memiliki sisa karton belum dikirim (sisa > 0).
+        // Jika seluruh karton PO sudah dikirim ke kontainer (baik berjalan maupun selesai), PO otomatis hilang dari daftar.
         $purchaseOrders = $currentRole === 'logistik'
-            ? PurchaseOrder::query()->where('status', 'Disetujui')->with(['forecast.distributor'])->orderByDesc('id_po')->get()
+            ? PurchaseOrder::query()
+                ->where('status', 'Disetujui')
+                ->with(['forecast.distributor', 'detailPoRecordsAsPo.produk', 'detailPoRecordsAsPo.detailPengirimanRecords'])
+                ->orderByDesc('id_po')
+                ->get()
+                ->map(function (PurchaseOrder $po): ?PurchaseOrder {
+                    $items = $po->detailPoRecordsAsPo->map(function ($detailPo): array {
+                        $sudahDikirim = (int) $detailPo->detailPengirimanRecords->sum('jumlah_dikirim');
+                        $sisa = max(0, (int) $detailPo->jumlah_karton - $sudahDikirim);
+
+                        return [
+                            'id_detail_po' => (int) $detailPo->id_detail_po,
+                            'kode_sku' => $detailPo->produk?->kode_sku ?? '-',
+                            'nama_produk' => $detailPo->produk?->nama_produk ?? '-',
+                            'total_po' => (int) $detailPo->jumlah_karton,
+                            'sudah_dikirim' => $sudahDikirim,
+                            'sisa' => $sisa,
+                        ];
+                    })->filter(fn (array $item) => $item['sisa'] > 0)->values();
+
+                    $totalSisa = (int) $items->sum('sisa');
+                    if ($totalSisa <= 0) {
+                        return null;
+                    }
+
+                    $po->setAttribute('suggested_eta_awal', $this->suggestedEtaForPo($po));
+                    $po->setAttribute('total_sisa_karton', $totalSisa);
+                    $po->setAttribute('total_po_karton', (int) $po->detailPoRecordsAsPo->sum('jumlah_karton'));
+                    $po->setAttribute('remaining_items', $items->all());
+
+                    return $po;
+                })
+                ->filter()
+                ->values()
             : collect();
 
         return view('pages.monitoring.index', [
@@ -189,6 +437,7 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
                 'dalam_perjalanan' => $dalamPerjalanan,
                 'menunggu_muat' => $menungguMuat,
                 'total_terlambat' => $totalTerlambat,
+                'max_hari_terlambat' => $maxHariTerlambat,
                 'total_volume' => $totalVolumeKarton,
                 'volume_perjalanan' => $volumeDalamPerjalanan,
                 'distributor_aktif' => $distributorAktifCount,
@@ -213,11 +462,14 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             'eta_terkini' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:eta_awal'],
             'status' => ['required', 'string', 'max:40'],
             'keterangan' => ['nullable', 'string', 'max:255'],
+            'items' => ['nullable', 'array'],
+            'items.*.id_detail_po' => ['required_with:items', 'integer', 'distinct', 'exists:detail_po,id_detail_po'],
+            'items.*.jumlah_dikirim' => ['required_with:items', 'integer', 'min:0', 'max:2147483647'],
         ]);
 
         $shipment = DB::transaction(function () use ($values) {
             $po = PurchaseOrder::query()->whereKey($values['id_po'])->lockForUpdate()
-                ->with(['forecast', 'detailPoRecordsAsPo'])->firstOrFail();
+                ->with(['forecast', 'detailPoRecordsAsPo.produk'])->firstOrFail();
             if ($po->status !== 'Disetujui') {
                 throw ValidationException::withMessages(['id_po' => ['Pengiriman hanya dapat dibuat untuk PO yang sudah disetujui Logistik.']]);
             }
@@ -225,18 +477,47 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
                 throw ValidationException::withMessages(['eta_awal' => ['ETA awal harus berada pada bulan target forecast '.$po->forecast->periode->translatedFormat('F Y').'.']]);
             }
 
-            $barisTerkirim = [];
+            $detailPoById = $po->detailPoRecordsAsPo->keyBy('id_detail_po');
+            $remainingByDetailId = [];
             foreach ($po->detailPoRecordsAsPo as $detailPo) {
                 $sudahDikirim = (int) DetailPengiriman::query()
                     ->where('id_detail_po', $detailPo->id_detail_po)
                     ->sum('jumlah_dikirim');
-                $sisa = (int) $detailPo->jumlah_karton - $sudahDikirim;
-                if ($sisa > 0) {
-                    $barisTerkirim[] = ['detail' => $detailPo, 'jumlah' => $sisa];
-                }
+                $remainingByDetailId[$detailPo->id_detail_po] = max(0, (int) $detailPo->jumlah_karton - $sudahDikirim);
             }
-            if ($barisTerkirim === []) {
-                throw ValidationException::withMessages(['id_po' => ['Seluruh kuantitas PO ini sudah tercatat pada pengiriman.']]);
+
+            if (array_sum($remainingByDetailId) <= 0) {
+                throw ValidationException::withMessages(['id_po' => ['Seluruh kuantitas PO ini sudah tercatat pada pengiriman dan tidak dapat diinput kembali.']]);
+            }
+
+            $barisTerkirim = [];
+            if (! empty($values['items'])) {
+                foreach ($values['items'] as $item) {
+                    $idDetailPo = (int) $item['id_detail_po'];
+                    $detailPo = $detailPoById->get($idDetailPo);
+                    if (! $detailPo) {
+                        throw ValidationException::withMessages(['items' => ['Rincian produk bukan milik PO yang dipilih.']]);
+                    }
+                    $sisa = $remainingByDetailId[$idDetailPo] ?? 0;
+                    $jumlah = (int) $item['jumlah_dikirim'];
+                    if ($jumlah > $sisa) {
+                        $namaProduk = $detailPo->produk?->nama_produk ?? 'produk terpilih';
+                        throw ValidationException::withMessages(['items' => ["Jumlah dikirim untuk {$namaProduk} ({$jumlah} karton) melebihi sisa PO ({$sisa} karton)."]]);
+                    }
+                    if ($jumlah > 0) {
+                        $barisTerkirim[] = ['detail' => $detailPo, 'jumlah' => $jumlah];
+                    }
+                }
+                if ($barisTerkirim === []) {
+                    throw ValidationException::withMessages(['items' => ['Masukkan minimal 1 karton muatan untuk didaftarkan ke kontainer ini.']]);
+                }
+            } else {
+                foreach ($po->detailPoRecordsAsPo as $detailPo) {
+                    $sisa = $remainingByDetailId[$detailPo->id_detail_po] ?? 0;
+                    if ($sisa > 0) {
+                        $barisTerkirim[] = ['detail' => $detailPo, 'jumlah' => $sisa];
+                    }
+                }
             }
 
             $shipment = Pengiriman::create([
@@ -299,10 +580,12 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
 
         $shipment->setAttribute('penerimaan_lengkap', EpoService::pengirimanSelesai($shipment));
         $shipment->setAttribute('sudah_tiba', $this->shipmentSudahTiba($shipment));
+        $shipment->setAttribute('evaluasi_sla', $this->evaluasiKeterlambatan($shipment));
 
         return view('pages.monitoring.detail', [
             'currentRole' => $currentRole,
             'shipment' => $shipment,
+            'slaConfig' => self::MILESTONE_SLA_CONFIG,
         ]);
     }
 
@@ -326,22 +609,14 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             abort(404, 'Data pengiriman tidak ditemukan.');
         }
         $shipment->setAttribute('penerimaan_lengkap', EpoService::pengirimanSelesai($shipment));
-
-        // 7 Standar Tahap Milestone Pengiriman Sesuai Dokumen A3
-        $milestoneStages = [
-            1 => 'Booking Dikonfirmasi',
-            2 => 'Muat di Pelabuhan Asal',
-            3 => 'Dalam Perjalanan',
-            4 => 'Tiba di Pelabuhan Tujuan',
-            5 => 'Barang Diantar Jalur Darat',
-            6 => 'Barang Sudah Sampai',
-            7 => 'Selesai',
-        ];
+        $shipment->setAttribute('evaluasi_sla', $this->evaluasiKeterlambatan($shipment));
 
         return view('pages.monitoring.update', [
             'currentRole' => $currentRole,
             'shipment' => $shipment,
-            'milestoneStages' => $milestoneStages,
+            'milestoneStages' => $this->milestoneStagesMap(),
+            'slaConfig' => self::MILESTONE_SLA_CONFIG,
+            'totalCycleSlaDays' => self::TOTAL_CYCLE_SLA_DAYS,
         ]);
     }
 
@@ -357,12 +632,17 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             'nama_tahap' => 'required|string',
             'tanggal_pembaruan' => 'required|date',
             'waktu_pembaruan' => 'nullable|string',
+            'eta_terkini' => 'nullable|date',
             'keterangan' => 'nullable|string',
             'nomor_invoice' => 'nullable|string|max:60',
             'nomor_do' => 'nullable|string|max:60',
         ]);
 
-        $shipment = Pengiriman::findOrFail($id);
+        $shipment = Pengiriman::with(['po', 'milestonePengirimanRecords', 'detailPengirimanRecords'])->findOrFail($id);
+
+        if ($request->filled('eta_terkini') && Carbon::parse($request->input('eta_terkini'))->lt(Carbon::parse($shipment->eta_awal))) {
+            return back()->withErrors(['eta_terkini' => 'ETA terkini tidak boleh lebih awal dari ETA awal.'])->withInput();
+        }
 
         $namaTahapInput = $request->input('nama_tahap');
         if ($namaTahapInput === 'Muat di Pelabuhan Asal') {
@@ -377,24 +657,16 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             return back()->with('error', 'Pembaruan status Selesai hanya dapat dilakukan oleh Distributor melalui Formulir Konfirmasi Penerimaan Barang.');
         }
 
-        $milestoneStages = [
-            1 => 'Booking Dikonfirmasi',
-            2 => 'Muat di Pelabuhan Asal',
-            3 => 'Dalam Perjalanan',
-            4 => 'Tiba di Pelabuhan Tujuan',
-            5 => 'Barang Diantar Jalur Darat',
-            6 => 'Barang Sudah Sampai',
-            7 => 'Selesai',
-        ];
+        $milestoneStages = $this->milestoneStagesMap();
 
-        $currentMaxUrutan = (int) $shipment->milestonePengirimanRecords()->max('urutan');
+        $currentMaxUrutan = (int) $shipment->milestonePengirimanRecords->max('urutan');
         $expectedNextUrutan = $currentMaxUrutan + 1;
 
         if ($currentMaxUrutan >= 6) {
             return back()->with('error', 'Tahapan fisik logistik telah selesai (Barang Sudah Sampai). Menunggu konfirmasi penerimaan oleh Distributor.');
         }
 
-        $inputUrutan = array_search($namaTahapInput, $milestoneStages);
+        $inputUrutan = array_search($namaTahapInput, $milestoneStages, true);
 
         if ($inputUrutan === false) {
             return back()->with('error', 'Tahap milestone yang dipilih tidak valid.');
@@ -408,8 +680,19 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             return back()->with('error', "Tahapan harus diperbarui secara berurutan. Tahap berikutnya adalah '{$milestoneStages[$expectedNextUrutan]}'.");
         }
 
-        DB::transaction(function () use ($shipment, $request, $expectedNextUrutan, $namaTahapInput) {
+        [$terlambatSlaAtauEta, $alasanTerlambat] = DB::transaction(function () use ($shipment, $request, $expectedNextUrutan, $namaTahapInput) {
             $datetime = Carbon::parse($request->input('tanggal_pembaruan').' '.($request->input('waktu_pembaruan') ?? '12:00:00'));
+            $etaTerkiniAktif = $request->filled('eta_terkini') ? $request->input('eta_terkini') : $shipment->eta_terkini;
+
+            $prevMilestone = $shipment->milestonePengirimanRecords->firstWhere('urutan', $expectedNextUrutan - 1);
+            $baselineDate = $prevMilestone?->tanggal_pembaruan ?? $shipment->po?->tanggal_disetujui ?? $shipment->po?->tanggal_pengajuan;
+            $slaHariTahap = self::MILESTONE_SLA_CONFIG[$expectedNextUrutan]['sla_hari'] ?? null;
+
+            $melewatiEta = $datetime->copy()->startOfDay()->gt(Carbon::parse($etaTerkiniAktif)->startOfDay());
+            $durasiHari = $baselineDate
+                ? max(0, (int) Carbon::parse($baselineDate)->startOfDay()->diffInDays($datetime->copy()->startOfDay(), false))
+                : 0;
+            $melewatiSlaTahap = $baselineDate !== null && $slaHariTahap !== null && $durasiHari > $slaHariTahap;
 
             MilestonePengiriman::create([
                 'id_pengiriman' => $shipment->id_pengiriman,
@@ -433,16 +716,43 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
                 }
             }
 
-            // Sinkronisasi status pengiriman
-            if ($namaTahapInput === 'Barang Sudah Sampai') {
-                $shipment->update(['status' => 'Sampai di Gudang']);
-            } elseif (in_array($namaTahapInput, ['Dalam Perjalanan', 'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat'])) {
-                $shipment->update(['status' => 'Dalam Perjalanan']);
+            $updatePayload = [];
+            if ($request->filled('eta_terkini')) {
+                $updatePayload['eta_terkini'] = $etaTerkiniAktif;
             }
+
+            // Sinkronisasi status pengiriman terhadap ETA & SLA tahap
+            $alasan = [];
+            if ($melewatiEta) {
+                $alasan[] = 'tanggal kejadian melewati ETA';
+            }
+            if ($melewatiSlaTahap) {
+                $selisih = $durasiHari - $slaHariTahap;
+                $alasan[] = "durasi tahap {$durasiHari} hari melewati SLA {$slaHariTahap} hari (+{$selisih} hari)";
+            }
+
+            if ($namaTahapInput === 'Barang Sudah Sampai') {
+                $updatePayload['status'] = 'Sampai di Gudang';
+            } elseif ($melewatiEta || $melewatiSlaTahap || $shipment->status === 'Terlambat') {
+                $updatePayload['status'] = 'Terlambat';
+            } elseif (in_array($namaTahapInput, ['Dalam Perjalanan', 'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat'], true)) {
+                $updatePayload['status'] = 'Dalam Perjalanan';
+            }
+
+            if ($updatePayload !== []) {
+                $shipment->update($updatePayload);
+            }
+
+            return [$melewatiEta || $melewatiSlaTahap, implode(' dan ', $alasan)];
         });
 
+        $successMessage = "Status pengiriman berhasil diperbarui ke tahap: {$namaTahapInput}.";
+        if ($terlambatSlaAtauEta && $namaTahapInput !== 'Barang Sudah Sampai') {
+            $successMessage .= " Peringatan: {$alasanTerlambat}, sehingga status pengiriman ditandai Terlambat.";
+        }
+
         return redirect()->route('monitoring.detail', $shipment->id_pengiriman)
-            ->with('success', "Status pengiriman berhasil diperbarui ke tahap: {$namaTahapInput}.");
+            ->with('success', $successMessage);
     }
 
     /**

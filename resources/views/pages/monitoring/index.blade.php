@@ -5,7 +5,54 @@
 @section('module_title', 'Modul Monitoring Pengiriman')
 
 @section('content')
-<div class="space-y-6" x-data="{ showInputModal: false, etaAwal: '{{ date('Y-m-d', strtotime('+3 days')) }}', etaTerkini: '{{ date('Y-m-d', strtotime('+3 days')) }}' }">
+@php
+    $poOptionsPayload = $purchaseOrders->mapWithKeys(fn ($po) => [
+        (string) $po->id_po => [
+            'eta' => $po->suggested_eta_awal ?? date('Y-m-d', strtotime('+3 days')),
+            'total_sisa' => (int) ($po->total_sisa_karton ?? 0),
+            'total_po' => (int) ($po->total_po_karton ?? 0),
+            'items' => $po->remaining_items ?? [],
+        ],
+    ])->all();
+@endphp
+<div class="space-y-6" x-data="{
+    showInputModal: false,
+    etaAwal: '{{ date('Y-m-d', strtotime('+3 days')) }}',
+    etaTerkini: '{{ date('Y-m-d', strtotime('+3 days')) }}',
+    selectedPoId: '',
+    poCatalog: {{ \Illuminate\Support\Js::from($poOptionsPayload) }},
+    selectedPoItems: [],
+    selectedPoTotalSisa: 0,
+    pilihPo(poId) {
+        this.selectedPoId = poId;
+        const data = this.poCatalog[String(poId)];
+        if (!data) {
+            this.selectedPoItems = [];
+            this.selectedPoTotalSisa = 0;
+            return;
+        }
+        if (data.eta) {
+            this.etaAwal = data.eta;
+            this.etaTerkini = data.eta;
+        }
+        this.selectedPoTotalSisa = Number(data.total_sisa || 0);
+        this.alokasiMuatan(2000);
+    },
+    alokasiMuatan(kapasitasKontainer) {
+        const data = this.poCatalog[String(this.selectedPoId)];
+        if (!data) return;
+        let sisaKapasitas = kapasitasKontainer === null ? Infinity : Number(kapasitasKontainer);
+        this.selectedPoItems = (data.items || []).map(item => {
+            const sisaItem = Number(item.sisa || 0);
+            const kirim = Math.min(sisaItem, Math.max(0, sisaKapasitas));
+            sisaKapasitas -= kirim;
+            return { ...item, kirim };
+        });
+    },
+    get totalKirimKontainer() {
+        return this.selectedPoItems.reduce((sum, item) => sum + Number(item.kirim || 0), 0);
+    }
+}">
 
     @include('layouts.partials.flash')
 
@@ -91,8 +138,17 @@
                 <span class="text-[10px] font-bold uppercase tracking-wider text-red-600">Kontainer Terlambat</span>
                 <div class="mt-2 text-3xl font-black text-red-600">{{ $stats['total_terlambat'] }}</div>
                 <div class="mt-1 text-xs text-red-600/90 font-medium flex items-center gap-1">
-                    <i class="fa-solid fa-triangle-exclamation text-[10px]"></i>
-                    2 hari lebih lambat dari ETA
+                    @if($stats['total_terlambat'] > 0)
+                        <i class="fa-solid fa-triangle-exclamation text-[10px]"></i>
+                        @if(($stats['max_hari_terlambat'] ?? 0) > 0)
+                            Maks. {{ $stats['max_hari_terlambat'] }} hari melewati batas ETA / SLA
+                        @else
+                            Melewati standar waktu pengiriman
+                        @endif
+                    @else
+                        <i class="fa-solid fa-circle-check text-[10px] text-emerald-600"></i>
+                        <span class="text-emerald-700">Semua dalam batas ETA &amp; SLA</span>
+                    @endif
                 </div>
             </div>
 
@@ -244,15 +300,23 @@
                             @endif
                         </td>
                         <td class="py-4 px-4">
-                            @if($shipment->status === 'Dalam Perjalanan')
-                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                    Dalam Perjalanan
-                                </span>
-                            @elseif($shipment->status === 'Terlambat')
+                            @php
+                                $eval = $shipment->evaluasi_sla ?? null;
+                                $isLateEffective = $shipment->status === 'Terlambat' || ($eval['is_terlambat'] ?? false);
+                                $overdueDays = max((int) ($eval['hari_terlambat_eta'] ?? 0), (int) ($eval['hari_lewat_sla_berjalan'] ?? 0));
+                            @endphp
+                            @if($isLateEffective)
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-red-50 text-red-700 border border-red-200">
                                     <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
                                     Terlambat
+                                </span>
+                                @if($overdueDays > 0)
+                                    <div class="text-[10px] text-red-600 font-semibold mt-1">+{{ $overdueDays }} hr lewat batas</div>
+                                @endif
+                            @elseif($shipment->status === 'Dalam Perjalanan')
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                    Dalam Perjalanan
                                 </span>
                             @elseif($shipment->status === 'Menunggu Muat')
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
@@ -281,6 +345,8 @@
                             </div>
                             @if($shipment->eta_terkini != $shipment->eta_awal)
                                 <div class="text-[10px] text-red-500 font-medium">Revisi dari {{ \Carbon\Carbon::parse($shipment->eta_awal)->format('d/m') }}</div>
+                            @elseif($isLateEffective && ($eval['tahap_berisiko'] ?? null))
+                                <div class="text-[10px] text-red-500 font-medium truncate max-w-[140px]">Lewat SLA: {{ $eval['tahap_berisiko'] }}</div>
                             @endif
                         </td>
                         <td class="py-4 px-4 font-semibold text-slate-800">
@@ -347,15 +413,11 @@
                 $distName = $delayed->po?->forecast?->distributor?->nama ?? '-';
                 $destKota = $delayed->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? '-';
                 $rute = "Tj. Priok (JKT) &rarr; {$destKota}";
-                if ($delayed->nomor_kontainer === 'CNTR-2025-015') {
-                    $rute = "Jakarta &rarr; Pekanbaru";
-                    $keteranganAlert = "Kontainer tertahan di pelabuhan akibat verifikasi kelengkapan dokumen pabean.";
-                } elseif ($delayed->nomor_kontainer === 'CNTR-2025-018') {
-                    $rute = "Surabaya &rarr; Padang";
-                    $keteranganAlert = "Cuaca buruk memperlambat izin keberangkatan kapal dari pelabuhan asal.";
-                } else {
-                    $keteranganAlert = $delayed->milestonePengirimanRecords->last()?->keterangan ?? "Terdapat penyesuaian lead time perjalanan laut.";
-                }
+                $evalAlert = $delayed->evaluasi_sla ?? null;
+                $keteranganAlert = $evalAlert['ringkasan_alasan']
+                    ?? $delayed->milestonePengirimanRecords->last()?->keterangan
+                    ?? 'Terdapat penyesuaian lead time perjalanan.';
+                $badgeAlert = ($evalAlert['is_terlambat'] ?? false) ? 'Terlambat' : 'Berisiko Terlambat';
             @endphp
             <div class="border border-red-200 rounded-xl p-5 bg-gradient-to-br from-red-50/40 via-white to-white shadow-sm flex flex-col justify-between">
                 <div>
@@ -366,8 +428,8 @@
                                 Rute: {!! $rute !!} &middot; <span class="font-semibold text-slate-700">{{ $distName }}</span>
                             </div>
                         </div>
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-red-600 text-white">
-                            Terlambat
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold {{ $badgeAlert === 'Terlambat' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">
+                            {{ $badgeAlert }}
                         </span>
                     </div>
 
@@ -432,16 +494,16 @@
              x-transition:leave="transition ease-in duration-150"
              x-transition:leave-start="opacity-100 scale-100"
              x-transition:leave-end="opacity-0 scale-95"
-             class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden my-8">
+             class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] overflow-y-auto my-8">
             
-            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+            <div class="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 sticky top-0 z-10 backdrop-blur-xs">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center font-bold">
                         <i class="fa-solid fa-ship text-base"></i>
                     </div>
                     <div>
                         <h3 class="text-base font-extrabold text-slate-900">Input Pengiriman Kontainer Baru</h3>
-                        <p class="text-xs text-slate-500">Daftarkan nomor kontainer, armada kapal, dan jadwal ETA pengiriman</p>
+                        <p class="text-xs text-slate-500">Daftarkan nomor kontainer, alokasi muatan karton per SKU, dan jadwal ETA</p>
                     </div>
                 </div>
                 <button type="button" @click="showInputModal = false" class="text-slate-400 hover:text-slate-600 w-8 h-8 rounded-lg flex items-center justify-center">
@@ -457,14 +519,88 @@
                     <label class="block text-xs font-bold text-slate-700 mb-1.5">
                         Pilih Purchase Order (E-PO) Terverifikasi <span class="text-red-500">*</span>
                     </label>
-                    <select name="id_po" required class="w-full text-xs rounded-xl border-slate-300 py-2.5 px-3 focus:ring-red-500 focus:border-red-500 font-medium">
-                        <option value="">-- Pilih Nomor E-PO --</option>
-                        @foreach($purchaseOrders as $po)
-                            <option value="{{ $po->id_po }}">
-                                {{ $po->nomor_po }} &middot; {{ $po->forecast?->distributor?->nama ?? 'Distributor' }} &middot; Target {{ $tanggalEpo($po->forecast?->periode, 'F Y') }}
-                            </option>
-                        @endforeach
-                    </select>
+                    @if($purchaseOrders->isNotEmpty())
+                        <select name="id_po" required
+                                @change="pilihPo($event.target.value)"
+                                class="w-full text-xs rounded-xl border-slate-300 py-2.5 px-3 focus:ring-red-500 focus:border-red-500 font-medium">
+                            <option value="">-- Pilih Nomor E-PO --</option>
+                            @foreach($purchaseOrders as $po)
+                                <option value="{{ $po->id_po }}">
+                                    {{ $po->nomor_po }} &middot; {{ $po->forecast?->distributor?->nama ?? 'Distributor' }} &middot; Sisa {{ number_format($po->total_sisa_karton ?? 0, 0, ',', '.') }} karton (Target {{ $tanggalEpo($po->forecast?->periode, 'F Y') }})
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-[10px] text-slate-500">Hanya menampilkan E-PO Disetujui yang masih memiliki sisa karton belum dikirim.</p>
+                    @else
+                        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center gap-2">
+                            <i class="fa-solid fa-circle-info text-amber-600"></i>
+                            <span>Seluruh E-PO yang disetujui sudah habis dikirim ke kontainer.</span>
+                        </div>
+                    @endif
+                </div>
+
+                <!-- Alokasi Muatan Karton per SKU (Opsi 1) -->
+                <div x-show="selectedPoItems.length > 0" x-cloak class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-xs font-bold text-slate-800 block">Alokasi Muatan Kontainer Ini</span>
+                            <span class="text-[10px] text-slate-500">Standar kapasitas 1 kontainer = 2.000 karton. Sisa PO otomatis tersedia untuk kontainer berikutnya.</span>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" @click="alokasiMuatan(2000)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">
+                                1 Kontainer (2.000)
+                            </button>
+                            <button type="button" x-show="selectedPoTotalSisa > 2000" @click="alokasiMuatan(null)" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">
+                                Isi Semua Sisa
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                        <table class="w-full text-xs">
+                            <thead class="bg-slate-100/80 text-[10px] uppercase text-slate-500">
+                                <tr>
+                                    <th class="px-3 py-2 text-left">Produk</th>
+                                    <th class="px-3 py-2 text-right">Sisa PO</th>
+                                    <th class="px-3 py-2 text-right">Kirim Kontainer Ini (Karton)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="(item, idx) in selectedPoItems" :key="item.id_detail_po">
+                                    <tr>
+                                        <td class="px-3 py-2">
+                                            <span class="font-bold text-slate-800 block" x-text="item.nama_produk"></span>
+                                            <span class="text-[10px] font-mono text-slate-400" x-text="item.kode_sku"></span>
+                                            <input type="hidden" :name="'items[' + idx + '][id_detail_po]'" :value="item.id_detail_po">
+                                        </td>
+                                        <td class="px-3 py-2 text-right font-semibold text-slate-600">
+                                            <span x-text="Number(item.sisa).toLocaleString('id-ID')"></span> ktn
+                                        </td>
+                                        <td class="px-3 py-2 text-right">
+                                            <input type="number"
+                                                   :name="'items[' + idx + '][jumlah_dikirim]'"
+                                                   x-model.number="item.kirim"
+                                                   min="0"
+                                                   :max="item.sisa"
+                                                   required
+                                                   class="w-28 rounded-lg border-slate-300 py-1.5 px-2 text-right text-xs font-bold focus:border-red-500 focus:ring-red-500">
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="flex items-center justify-between text-[11px] pt-1">
+                        <span class="text-slate-600">
+                            Total muatan kontainer ini:
+                            <strong class="text-slate-900" x-text="totalKirimKontainer.toLocaleString('id-ID') + ' karton'"></strong>
+                        </span>
+                        <span class="font-semibold"
+                              :class="(selectedPoTotalSisa - totalKirimKontainer) > 0 ? 'text-amber-700' : 'text-emerald-700'"
+                              x-text="(selectedPoTotalSisa - totalKirimKontainer) > 0 ? ('Sisa setelah dikirim: ' + (selectedPoTotalSisa - totalKirimKontainer).toLocaleString('id-ID') + ' karton') : 'PO akan langsung tuntas (Sisa 0)'">
+                        </span>
+                    </div>
                 </div>
 
                 <!-- Nomor Kontainer & Nama Vessel -->
@@ -529,7 +665,8 @@
                     <button type="button" @click="showInputModal = false" class="px-4 py-2.5 border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs rounded-lg transition">
                         Batal
                     </button>
-                    <button type="submit" class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg transition shadow-sm flex items-center gap-2">
+                    <button type="submit" @disabled($purchaseOrders->isEmpty())
+                            class="px-5 py-2.5 {{ $purchaseOrders->isEmpty() ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-red-600 hover:bg-red-700 text-white' }} font-bold text-xs rounded-lg transition shadow-sm flex items-center gap-2">
                         <i class="fa-solid fa-paper-plane text-xs"></i>
                         <span>Simpan & Daftarkan Kontainer</span>
                     </button>
