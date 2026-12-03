@@ -78,8 +78,15 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
 
     private function shipmentSudahTiba(Pengiriman $shipment): bool
     {
-        return in_array($shipment->status, ['Sampai di Gudang', 'Diterima Sebagian', 'Selesai'], true)
-            || $shipment->milestonePengirimanRecords()->where('urutan', '>=', 6)->exists();
+        if (in_array($shipment->status, ['Sampai di Gudang', 'Diterima Sebagian', 'Selesai'], true)) {
+            return true;
+        }
+
+        if ($shipment->relationLoaded('milestonePengirimanRecords')) {
+            return $shipment->milestonePengirimanRecords->where('urutan', '>=', 6)->isNotEmpty();
+        }
+
+        return $shipment->milestonePengirimanRecords()->where('urutan', '>=', 6)->exists();
     }
 
     private function authorizeDistributorShipment(Request $request, Pengiriman $shipment): void
@@ -316,17 +323,28 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             });
         }
 
+        if ($filterPeriode && $filterPeriode !== 'semua' && preg_match('/^\d{4}-\d{2}$/', (string) $filterPeriode)) {
+            [$tahunPeriode, $bulanPeriode] = explode('-', (string) $filterPeriode);
+            $query->whereHas('po.forecast', function ($q) use ($tahunPeriode, $bulanPeriode) {
+                $q->whereYear('periode', (int) $tahunPeriode)
+                    ->whereMonth('periode', (int) $bulanPeriode);
+            });
+        }
+
         if ($filterStatus && $filterStatus !== 'semua' && $filterStatus !== 'Terlambat') {
             $query->where('status', $filterStatus);
         }
 
         $shipments = $query->orderBy('id_pengiriman', 'desc')->get()->each(function (Pengiriman $shipment): void {
             $shipment->setAttribute('penerimaan_lengkap', EpoService::pengirimanSelesai($shipment));
+            $shipment->setAttribute('sudah_tiba', $this->shipmentSudahTiba($shipment));
             $shipment->setAttribute('evaluasi_sla', $this->evaluasiKeterlambatan($shipment));
         });
 
         if ($filterStatus === 'Terlambat') {
             $shipments = $shipments->filter(fn (Pengiriman $s) => $s->evaluasi_sla['is_terlambat'])->values();
+        } elseif (in_array($filterStatus, ['Dalam Perjalanan', 'Menunggu Muat'], true)) {
+            $shipments = $shipments->filter(fn (Pengiriman $s) => ! $s->evaluasi_sla['is_terlambat'])->values();
         }
 
         // Hitung Ringkasan Statistik sesuai lingkup peran
@@ -352,8 +370,12 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
         });
 
         $totalAktif = $allShipments->where('status', '!=', 'Selesai')->count();
-        $dalamPerjalanan = $allShipments->where('status', 'Dalam Perjalanan')->count();
-        $menungguMuat = $allShipments->where('status', 'Menunggu Muat')->count();
+        $dalamPerjalanan = $allShipments->filter(
+            fn (Pengiriman $s) => $s->status === 'Dalam Perjalanan' && ! $s->evaluasi_sla['is_terlambat']
+        )->count();
+        $menungguMuat = $allShipments->filter(
+            fn (Pengiriman $s) => $s->status === 'Menunggu Muat' && ! $s->evaluasi_sla['is_terlambat']
+        )->count();
         $terlambatItems = $allShipments->filter(fn (Pengiriman $s) => $s->evaluasi_sla['is_terlambat']);
         $totalTerlambat = $terlambatItems->count();
         $maxHariTerlambat = (int) $terlambatItems->max(
@@ -423,12 +445,21 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
                 ->values()
             : collect();
 
+        $periodeList = $allShipments
+            ->pluck('po.forecast.periode')
+            ->filter()
+            ->map(fn ($periode) => Carbon::parse($periode)->format('Y-m'))
+            ->unique()
+            ->sortDesc()
+            ->values();
+
         return view('pages.monitoring.index', [
             'currentRole' => $currentRole,
             'activeDistributor' => $activeDistributor,
             'shipments' => $shipments,
             'purchaseOrders' => $purchaseOrders,
             'distributorList' => $distributorList,
+            'periodeList' => $periodeList,
             'filterDistributor' => $filterDistributor,
             'filterStatus' => $filterStatus,
             'filterPeriode' => $filterPeriode,

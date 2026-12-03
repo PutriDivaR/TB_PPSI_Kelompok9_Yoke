@@ -160,10 +160,18 @@
                 <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
                     <i class="fa-solid fa-ship"></i>
                 </div>
+                @php
+                    $milestoneBerangkat = $shipment->milestonePengirimanRecords->firstWhere('urutan', 3)
+                        ?? $shipment->milestonePengirimanRecords->firstWhere('urutan', 2);
+                @endphp
                 <div>
                     <div class="text-[10px] font-bold uppercase text-slate-400">Aktual Berangkat</div>
                     <div class="font-bold text-slate-700">
-                        {{ \Carbon\Carbon::parse($shipment->eta_awal)->subDays(7)->translatedFormat('d M Y') }} &middot; 06:15 WIB
+                        @if($milestoneBerangkat)
+                            {{ \Carbon\Carbon::parse($milestoneBerangkat->tanggal_pembaruan)->translatedFormat('d M Y') }} &middot; {{ \Carbon\Carbon::parse($milestoneBerangkat->tanggal_pembaruan)->format('H:i') }} WIB
+                        @else
+                            <span class="text-slate-500">Belum Berangkat (Menunggu muat)</span>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -346,7 +354,12 @@
                         </p>
                         <div class="text-[10px] text-slate-400 mt-1 flex items-center gap-1">
                             <i class="fa-solid fa-user-check text-[9px]"></i>
-                            <span>Diperbarui oleh: <strong>Budi Santoso (Logistik Pusat)</strong></span>
+                            <span>
+                                Diperbarui oleh:
+                                <strong>
+                                    {{ (int) $log->urutan === 7 ? ($shipment->po?->forecast?->distributor?->nama ?? 'Distributor') . ' (Distributor)' : 'Tim Logistik Pusat' }}
+                                </strong>
+                            </span>
                         </div>
                     </div>
                 </div>

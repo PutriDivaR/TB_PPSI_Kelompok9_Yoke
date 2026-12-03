@@ -21,9 +21,19 @@
         $tanggalSelesai = $shipment->penerimaanBarangRecord?->tanggal_terima 
             ?? $selesaiMilestone?->tanggal_pembaruan 
             ?? $shipment->updated_at;
-        $kondisiSelesai = $shipment->penerimaanBarangRecord?->detailPenerimaanRecordsAsPenerimaan?->first()?->kondisi 
-            ?? '-';
-        $kondisiBaik = in_array($kondisiSelesai, ['Diterima Baik', 'Baik'], true);
+        $receiptLines = $shipment->penerimaanBarangRecord?->detailPenerimaanRecordsAsPenerimaan ?? collect();
+        $adaKerusakan = $receiptLines->contains(fn ($r) => (int) $r->jumlah_baik < (int) $r->jumlah_diterima);
+        if ($receiptLines->isEmpty()) {
+            $kondisiSelesai = '-';
+            $kondisiBaik = false;
+        } elseif (! $adaKerusakan) {
+            $kondisiSelesai = 'Diterima Baik';
+            $kondisiBaik = true;
+        } else {
+            $totalRusak = (int) $receiptLines->sum(fn ($r) => max(0, (int) $r->jumlah_diterima - (int) $r->jumlah_baik));
+            $kondisiSelesai = "Ada Kerusakan / Kurang Baik ({$totalRusak} karton)";
+            $kondisiBaik = false;
+        }
         $catatanSelesai = $selesaiMilestone?->keterangan 
             ?? ($shipment->penerimaanBarangRecord ? 'Barang telah diterima dan diverifikasi di gudang distributor.' : 'Pengiriman telah selesai dan diterima di gudang.');
     @endphp
