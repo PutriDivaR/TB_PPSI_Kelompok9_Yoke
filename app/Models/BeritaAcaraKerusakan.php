@@ -15,7 +15,10 @@ class BeritaAcaraKerusakan extends YokeModel
 
     protected $primaryKey = 'id_bak';
 
-    protected $fillable = ['id_klaim', 'nomor_bak', 'id_pengesah', 'tanggal_pengesahan', 'tanda_tangan_digital', 'status'];
+    protected $fillable = [
+        'id_klaim', 'nomor_bak', 'id_pengesah', 'tanggal_pengesahan', 'tanda_tangan_digital', 'status',
+        'nama_penandatangan_distributor', 'tanda_tangan_distributor',
+    ];
 
     protected function casts(): array
     {

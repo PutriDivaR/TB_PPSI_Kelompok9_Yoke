@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Verifikasi Lapangan '.$klaim['kode'])
+@section('title', 'Hitung Bersama '.$klaim['kode'])
 
 @section('module_title', 'Modul Manajemen Klaim & Retur')
 
@@ -89,7 +89,7 @@
                 </div>
 
                 <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Jumlah karton terverifikasi</span>
+                    <span class="text-sm font-semibold text-slate-700">Jumlah karton tidak layak jual hasil hitung bersama</span>
                     <input type="number" inputmode="numeric" min="0" max="{{ $baris['karton'] }}" name="hasil[{{ $baris['id'] }}][jumlah_terverifikasi]"
                            x-model.number="periksa[{{ $i }}].karton" :readonly="periksa[{{ $i }}].hasil === 'sesuai'"
                            class="mt-1 w-full px-4 py-3 text-sm border border-slate-200 rounded-lg read-only:bg-slate-50">
@@ -130,7 +130,7 @@
                     <i class="fa-solid fa-rotate-left mr-1"></i>Kembalikan untuk Diperbaiki
                 </button>
                 <button type="submit" :disabled="!semuaDiperiksa || mengirim" class="py-3 rounded-lg bg-red-600 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed">
-                    Lanjut ke Pengesahan BAK<i class="fa-solid fa-arrow-right ml-1"></i>
+                    Lanjut ke Stock Take Form<i class="fa-solid fa-arrow-right ml-1"></i>
                 </button>
             </div>
             <p x-show="!semuaDiperiksa" class="text-xs text-slate-500 text-center">Tandai Sesuai atau Tidak Sesuai pada setiap baris untuk melanjutkan.</p>

@@ -55,8 +55,16 @@ class SamKlaimController extends Controller implements HasMiddleware
                 'lama_menunggu' => (int) $klaim->tanggal_pengajuan->copy()->startOfDay()->diffInDays($hariIni),
             ])->sortByDesc('lama_menunggu')->values();
 
+        $pemusnahan = Klaim::query()->where('status', KlaimService::STATUS_PEMUSNAHAN)->with(self::RELASI_KLAIM)->get()
+            ->map(fn (Klaim $klaim) => $this->identitas($klaim) + [
+                'kode_stf' => $klaim->beritaAcaraKerusakanRecord?->nomor_bak,
+                'tanggal_disahkan' => $klaim->beritaAcaraKerusakanRecord?->tanggal_pengesahan,
+                'jumlah_karton' => (int) $klaim->detailKlaimRecords->where('jenis_kerusakan', '!==', KlaimService::JENIS_KURANG)->sum('jumlah_terverifikasi'),
+            ])->sortBy('tanggal_disahkan')->values();
+
         return view('pages.klaim.sam.antrean', [
             'antrean' => $antrean,
+            'pemusnahan' => $pemusnahan,
             'batasHariMenunggu' => self::BATAS_HARI_MENUNGGU,
             'stats' => [
                 'menunggu_kunjungan' => $antrean->count(),
@@ -95,7 +103,7 @@ class SamKlaimController extends Controller implements HasMiddleware
                     },
                     'jumlah_terverifikasi' => $detail->jumlah_terverifikasi ?? $detail->jumlah,
                     'catatan' => $detail->catatan_verifikasi ?? '',
-                    'foto_distributor' => $detail->fotoBuktiRecords->where('sumber', '!==', 'SAM')->map(fn ($foto) => route('klaim.foto', $foto))->values()->all(),
+                    'foto_distributor' => $detail->fotoBuktiRecords->whereNotIn('sumber', ['SAM', KlaimService::SUMBER_PEMUSNAHAN])->map(fn ($foto) => route('klaim.foto', $foto))->values()->all(),
                     'jumlah_foto_sam' => $detail->fotoBuktiRecords->where('sumber', 'SAM')->count(),
                 ])->values()->all(),
             ],
@@ -120,7 +128,7 @@ class SamKlaimController extends Controller implements HasMiddleware
         $fotoLokasi = collect($request->file('foto_lokasi', []))->map(fn ($berkas) => (array) $berkas)->all();
         $this->klaimService->simpanVerifikasi($klaim, $nilai['hasil'], $fotoLokasi, $this->samAktif());
 
-        return redirect()->route('klaim.sam.pengesahan', $klaim)->with('success', 'Hasil verifikasi fisik tersimpan. Periksa berita acara lalu tanda tangani.');
+        return redirect()->route('klaim.sam.pengesahan', $klaim)->with('success', 'Hasil penghitungan bersama tersimpan. Periksa Stock Take Form lalu tanda tangani bersama distributor.');
     }
 
     public function kembalikan(Request $request, Klaim $klaim): RedirectResponse
@@ -139,13 +147,11 @@ class SamKlaimController extends Controller implements HasMiddleware
         }
         $klaim->load(self::RELASI_KLAIM);
         if ($klaim->detailKlaimRecords->contains('status_verifikasi', KlaimService::VERIFIKASI_MENUNGGU)) {
-            return redirect()->route('klaim.sam.verifikasi', $klaim)->with('error', 'Selesaikan verifikasi fisik semua baris terlebih dahulu.');
+            return redirect()->route('klaim.sam.verifikasi', $klaim)->with('error', 'Selesaikan penghitungan bersama semua baris terlebih dahulu.');
         }
         $baris = $klaim->detailKlaimRecords->map(fn (DetailKlaim $detail) => $this->barisKlaim($detail) + [
             'terverifikasi' => (int) $detail->jumlah_terverifikasi,
-            'penanggung' => $detail->penanggung_jawab,
         ]);
-        $sam = $this->samAktif();
 
         return view('pages.klaim.sam.pengesahan', [
             'klaim' => $this->identitas($klaim) + ['tanggal_tiba' => $klaim->penerimaan->tanggal_terima],
@@ -153,23 +159,78 @@ class SamKlaimController extends Controller implements HasMiddleware
                 'kode' => $klaim->beritaAcaraKerusakanRecord?->nomor_bak,
                 'tanggal_verifikasi' => now(),
                 'baris' => $baris,
-                'per_penanggung' => $baris->groupBy('penanggung')->map(fn ($kelompok) => $kelompok->sum('terverifikasi')),
+                'hasil_sortir' => KlaimService::hasilSortir($klaim),
+                'total' => $baris->sum('terverifikasi'),
             ],
-            'pengesah' => ['nama' => $sam->nama, 'jabatan' => 'Sales Area Manager'],
+            'pengesah' => ['nama' => $this->samAktif()->nama, 'jabatan' => 'Sales Area Manager'],
         ]);
     }
 
     public function sahkan(Request $request, Klaim $klaim): RedirectResponse
     {
-        $nilai = $request->validate(['tanda_tangan' => ['required', 'string', 'starts_with:data:image/png;base64,', 'max:'.self::MAKS_TANDA_TANGAN]],
-            ['tanda_tangan.required' => 'Bubuhkan tanda tangan sebelum mengesahkan.', 'tanda_tangan.starts_with' => 'Format tanda tangan tidak dikenali.']);
-        $png = base64_decode(substr($nilai['tanda_tangan'], strlen('data:image/png;base64,')), true);
-        if ($png === false || (@getimagesizefromstring($png)['mime'] ?? null) !== 'image/png') {
-            throw ValidationException::withMessages(['tanda_tangan' => 'Gambar tanda tangan tidak valid.']);
-        }
-        $bak = $this->klaimService->sahkan($klaim, $png, $this->samAktif());
+        $aturanTtd = ['required', 'string', 'starts_with:data:image/png;base64,', 'max:'.self::MAKS_TANDA_TANGAN];
+        $nilai = $request->validate([
+            'tanda_tangan' => $aturanTtd,
+            'tanda_tangan_distributor' => $aturanTtd,
+            'nama_penandatangan_distributor' => ['required', 'string', 'max:150'],
+        ], [
+            'tanda_tangan.required' => 'Bubuhkan tanda tangan Sales Area Manager sebelum mengesahkan.',
+            'tanda_tangan_distributor.required' => 'Bubuhkan tanda tangan perwakilan distributor sebelum mengesahkan.',
+            'nama_penandatangan_distributor.required' => 'Tuliskan nama perwakilan distributor yang menandatangani.',
+            'tanda_tangan.starts_with' => 'Format tanda tangan tidak dikenali.',
+            'tanda_tangan_distributor.starts_with' => 'Format tanda tangan tidak dikenali.',
+        ]);
+        $bak = $this->klaimService->sahkan(
+            $klaim,
+            $this->pngDariDataUrl($nilai['tanda_tangan'], 'tanda_tangan'),
+            $nilai['nama_penandatangan_distributor'],
+            $this->pngDariDataUrl($nilai['tanda_tangan_distributor'], 'tanda_tangan_distributor'),
+            $this->samAktif(),
+        );
 
-        return redirect()->route('klaim.sam.antrean')->with('success', $bak->nomor_bak.' disahkan dan diteruskan ke Tim Logistik Pusat.');
+        return $klaim->refresh()->status === KlaimService::STATUS_PEMUSNAHAN
+            ? redirect()->route('klaim.sam.pemusnahan', $klaim)->with('success', $bak->nomor_bak.' ditandatangani. Lanjutkan dengan dokumentasi pemusnahan barang.')
+            : redirect()->route('klaim.sam.antrean')->with('success', $bak->nomor_bak.' disahkan ulang dan diteruskan ke Tim Logistik Pusat.');
+    }
+
+    public function pemusnahan(Klaim $klaim): View|RedirectResponse
+    {
+        if ($klaim->status !== KlaimService::STATUS_PEMUSNAHAN) {
+            return redirect()->route('klaim.sam.antrean')->with('error', KlaimService::kodeKlaim($klaim).' tidak sedang menunggu pemusnahan.');
+        }
+        $klaim->load(self::RELASI_KLAIM);
+
+        return view('pages.klaim.sam.pemusnahan', [
+            'klaim' => $this->identitas($klaim) + [
+                'kode_stf' => $klaim->beritaAcaraKerusakanRecord?->nomor_bak,
+                'hasil_sortir' => KlaimService::hasilSortir($klaim),
+            ],
+        ]);
+    }
+
+    public function simpanPemusnahan(Request $request, Klaim $klaim): RedirectResponse
+    {
+        $request->validate([
+            'foto_pemusnahan' => ['required', 'array', 'min:1', 'max:8'],
+            'foto_pemusnahan.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'foto_pemusnahan.required' => 'Unggah minimal satu foto pemusnahan.',
+            'foto_pemusnahan.*.image' => 'Foto pemusnahan harus berupa gambar.',
+            'foto_pemusnahan.*.max' => 'Ukuran foto pemusnahan maksimal 5 MB.',
+        ]);
+        $this->klaimService->catatPemusnahan($klaim, $request->file('foto_pemusnahan', []), $this->samAktif());
+
+        return redirect()->route('klaim.sam.antrean')->with('success', 'Pemusnahan '.KlaimService::kodeKlaim($klaim).' tercatat. Klaim diteruskan ke Tim Logistik Pusat.');
+    }
+
+    private function pngDariDataUrl(string $dataUrl, string $kolom): string
+    {
+        $png = base64_decode(substr($dataUrl, strlen('data:image/png;base64,')), true);
+        if ($png === false || (@getimagesizefromstring($png)['mime'] ?? null) !== 'image/png') {
+            throw ValidationException::withMessages([$kolom => 'Gambar tanda tangan tidak valid.']);
+        }
+
+        return $png;
     }
 
     /** @return array<string, mixed> */
@@ -197,11 +258,11 @@ class SamKlaimController extends Controller implements HasMiddleware
         ];
     }
 
+    /** SAM yang sedang login; dia yang tercatat sebagai penanda tangan dan pelaku di log aktivitas. */
     private function samAktif(): Pengguna
     {
-        $sam = Pengguna::query()->where('status_aktif', true)
-            ->whereHas('peran', fn ($query) => $query->where('nama_peran', 'SAM'))->orderBy('id_pengguna')->first();
-        abort_unless($sam, 422, 'Belum ada pengguna aktif berperan SAM.');
+        $sam = auth()->user();
+        abort_unless($sam instanceof Pengguna, 403);
 
         return $sam;
     }

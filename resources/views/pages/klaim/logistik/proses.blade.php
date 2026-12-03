@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Proses Klaim & BAK')
+@section('title', 'Proses Klaim')
 
 @section('module_title', 'Modul Manajemen Klaim & Retur')
 
@@ -12,13 +12,13 @@
 
     <div>
         <h1 class="text-xl font-bold text-slate-900">Pemrosesan & Penyelesaian Klaim</h1>
-        <p class="text-sm text-slate-500">Berita Acara Kerusakan yang sudah disahkan Sales Area Manager</p>
+        <p class="text-sm text-slate-500">Stock Take Form yang sudah ditandatangani SAM dan distributor, dan barangnya sudah dimusnahkan</p>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
             <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Dokumen Belum Diproses</p><i class="fa-solid fa-inbox text-red-500"></i></div>
-            <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ number_format($stats['belum_diproses'], 0, ',', '.') }} <span class="text-xs text-slate-500">BAK</span></p>
+            <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ number_format($stats['belum_diproses'], 0, ',', '.') }} <span class="text-xs text-slate-500">Klaim</span></p>
             <p class="text-[10px] text-slate-500">Menunggu penyelesaian Logistik</p>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
@@ -38,7 +38,7 @@
         {{-- Kotak masuk --}}
         <div class="bg-white rounded-xl border border-slate-200 shadow-sm">
             <div class="px-5 pt-4 pb-3 border-b border-slate-100">
-                <p class="text-sm font-bold text-slate-900">Kotak Masuk BAK <span class="ml-1 text-[10px] bg-red-600 text-white rounded-full px-1.5">{{ $kotakMasuk->count() }}</span></p>
+                <p class="text-sm font-bold text-slate-900">Kotak Masuk Klaim <span class="ml-1 text-[10px] bg-red-600 text-white rounded-full px-1.5">{{ $kotakMasuk->count() }}</span></p>
             </div>
             <div class="divide-y divide-slate-100">
                 @forelse ($kotakMasuk as $i => $dok)
@@ -56,7 +56,7 @@
                     <div class="px-5 py-10 text-center">
                         <i class="fa-solid fa-inbox text-3xl text-slate-300"></i>
                         <p class="mt-3 text-sm font-bold text-slate-700">Kotak masuk kosong</p>
-                        <p class="mt-1 text-xs text-slate-500">Berita acara yang disahkan SAM akan tampil di sini.</p>
+                        <p class="mt-1 text-xs text-slate-500">Klaim yang sudah ditandatangani dan dimusnahkan akan tampil di sini.</p>
                     </div>
                 @endforelse
             </div>
@@ -113,34 +113,35 @@
                         </div>
                     </div>
 
-                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
-                        <div class="flex items-start gap-3">
-                            <span class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center"><i class="fa-solid fa-file-signature"></i></span>
-                            <div>
-                                <p class="font-mono text-[10px] font-bold text-red-600">{{ $dok['kode_bak'] }}</p>
-                                <p class="text-sm text-slate-700">Disahkan {{ $tanggalEpo($dok['tanggal_disahkan'], 'd M Y') }} oleh <span class="font-semibold text-slate-900">{{ $dok['pengesah'] }}</span></p>
-                            </div>
+                    @include('pages.klaim.partials.kartu-dokumen', [
+                        'kode' => $dok['kode_bak'],
+                        'tanggal' => $dok['tanggal_disahkan'],
+                        'pengesah' => $dok['pengesah'],
+                        'penandatanganDistributor' => $dok['penandatangan_distributor'],
+                        'dokumen' => $dok['dokumen'],
+                        'nilaiPotongan' => $dok['nilai_potongan'],
+                    ])
+
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Foto Pemusnahan</p>
+                        <div class="mt-3 flex flex-wrap gap-3">
+                            @forelse ($dok['foto_pemusnahan'] as $url)
+                                <a href="{{ $url }}" target="_blank" class="block w-24 h-24"><img src="{{ $url }}" alt="Foto pemusnahan {{ $dok['kode_klaim'] }}" class="w-24 h-24 object-cover rounded-lg border border-slate-200"></a>
+                            @empty
+                                <p class="text-xs text-slate-400">Belum ada foto pemusnahan.</p>
+                            @endforelse
                         </div>
-                        @if ($dok['url_bak'])
-                            <div class="flex gap-2">
-                                <a href="{{ $dok['url_bak'] }}" target="_blank" class="text-[11px] font-semibold text-slate-600 border border-slate-200 px-3 py-1.5 rounded hover:bg-slate-50"><i class="fa-regular fa-eye mr-1"></i>Pratinjau</a>
-                                <a href="{{ $dok['url_bak'] }}?cetak=1" target="_blank" class="text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded"><i class="fa-solid fa-download mr-1"></i>Unduh</a>
-                            </div>
-                        @endif
                     </div>
 
                     {{-- Tindakan penyelesaian: satu form, tombol Kembalikan memakai formaction ke route lain. --}}
-                    <form method="POST" action="{{ route('klaim.logistik.selesaikan', $dok['id']) }}" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4" x-data="{ bentuk: '', catatan: '' }">
+                    <form method="POST" action="{{ route('klaim.logistik.selesaikan', $dok['id']) }}" class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4" x-data="{ catatan: '' }">
                         @csrf
                         <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tindakan Penyelesaian</p>
-                        <div class="grid sm:grid-cols-2 gap-3">
-                            @foreach ($bentukPenyelesaian as $bentuk)
-                                <label class="flex items-center gap-3 px-4 py-3 rounded-lg border-2 cursor-pointer text-sm font-semibold transition"
-                                       :class="bentuk === @js($bentuk) ? 'border-red-500 bg-red-50 text-red-700' : 'border-slate-200 text-slate-700 hover:bg-slate-50'">
-                                    <input type="radio" name="bentuk_penyelesaian" value="{{ $bentuk }}" x-model="bentuk" class="accent-red-600">
-                                    {{ $bentuk }}
-                                </label>
-                            @endforeach
+                        {{-- Penyelesaian klaim hanya satu bentuk: dipotongkan dari piutang distributor. --}}
+                        <input type="hidden" name="bentuk_penyelesaian" value="{{ $bentukPenyelesaian[0] }}">
+                        <div class="rounded-lg border-2 border-red-500 bg-red-50 text-red-700 px-4 py-3 text-sm">
+                            <p class="font-bold">{{ $bentukPenyelesaian[0] }}</p>
+                            <p class="text-xs">Nilai write-off Rp {{ number_format($dok['nilai_potongan'], 0, ',', '.') }} dipotongkan dari piutang {{ $dok['distributor'] }}.</p>
                         </div>
                         <label class="block">
                             <span class="text-sm font-semibold text-slate-700">Catatan</span>
@@ -150,8 +151,8 @@
                             <button type="submit" formaction="{{ route('klaim.logistik.kembalikan', $dok['id']) }}" :disabled="!catatan.trim()" class="px-5 py-2.5 rounded-lg border-2 border-red-600 bg-white text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed">
                                 <i class="fa-solid fa-rotate-left mr-1"></i>Kembalikan ke SAM
                             </button>
-                            <button type="submit" :disabled="!bentuk" class="px-5 py-2.5 rounded-lg bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed">
-                                <i class="fa-solid fa-circle-check mr-1"></i>Tandai Klaim Selesai
+                            <button type="submit" class="px-5 py-2.5 rounded-lg bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700">
+                                <i class="fa-solid fa-circle-check mr-1"></i>Potong Piutang & Selesaikan
                             </button>
                         </div>
                     </form>

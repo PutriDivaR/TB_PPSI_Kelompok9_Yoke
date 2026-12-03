@@ -29,7 +29,7 @@
     @if ($klaim['status'] === \App\Services\KlaimService::STATUS_SELESAI)
         <div class="rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-700 text-sm px-4 py-3 flex items-start gap-3">
             <i class="fa-solid fa-circle-check mt-0.5"></i>
-            <p><span class="font-bold">Diselesaikan Logistik Pusat {{ $tanggalEpo($klaim['tanggal_selesai'], 'd M Y') }}:</span> {{ $klaim['bentuk_penyelesaian'] }}{{ $klaim['catatan_penyelesaian'] ? ' — '.$klaim['catatan_penyelesaian'] : '' }}</p>
+            <p><span class="font-bold">Diselesaikan Logistik Pusat {{ $tanggalEpo($klaim['tanggal_selesai'], 'd M Y') }}:</span> {{ $klaim['bentuk_penyelesaian'] }}@if ($klaim['nilai_potongan'] !== null) sebesar <span class="font-bold">Rp {{ number_format($klaim['nilai_potongan'], 0, ',', '.') }}</span>@endif{{ $klaim['catatan_penyelesaian'] ? ' — '.$klaim['catatan_penyelesaian'] : '' }}</p>
         </div>
     @endif
 
@@ -117,6 +117,8 @@
                                         <img src="{{ $foto['url'] }}" alt="Foto bukti {{ $baris['nama'] }}" class="w-24 h-24 object-cover rounded-lg border border-slate-200">
                                         @if ($foto['sumber'] === 'SAM')
                                             <span class="absolute bottom-1 left-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">SAM</span>
+                                        @elseif ($foto['sumber'] === \App\Services\KlaimService::SUMBER_PEMUSNAHAN)
+                                            <span class="absolute bottom-1 left-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">Pemusnahan</span>
                                         @endif
                                     </a>
                                 @empty
@@ -128,23 +130,16 @@
                 </div>
             </div>
 
-            {{-- Berita Acara Kerusakan --}}
+            {{-- Dokumen klaim --}}
             @if ($klaim['bak'])
-                <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-wrap items-center justify-between gap-4">
-                    <div class="flex items-start gap-3">
-                        <span class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center"><i class="fa-solid fa-file-signature"></i></span>
-                        <div>
-                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Berita Acara Kerusakan</p>
-                            <p class="mt-1 font-mono text-[10px] font-bold text-red-600">{{ $klaim['bak']['kode'] }}</p>
-                            <p class="text-sm text-slate-700">Disahkan {{ $tanggalEpo($klaim['bak']['tanggal'], 'd M Y') }} oleh <span class="font-semibold text-slate-900">{{ $klaim['bak']['pengesah'] }}</span></p>
-                            <p class="text-[11px] text-slate-500">Sales Area Manager</p>
-                        </div>
-                    </div>
-                    <div class="flex gap-2">
-                        <a href="{{ $klaim['bak']['url'] }}" target="_blank" class="text-[11px] font-semibold text-slate-600 border border-slate-200 px-3 py-1.5 rounded hover:bg-slate-50"><i class="fa-regular fa-eye mr-1"></i>Pratinjau</a>
-                        <a href="{{ $klaim['bak']['url'] }}?cetak=1" target="_blank" class="text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded"><i class="fa-solid fa-download mr-1"></i>Unduh</a>
-                    </div>
-                </div>
+                @include('pages.klaim.partials.kartu-dokumen', [
+                    'kode' => $klaim['bak']['kode'],
+                    'tanggal' => $klaim['bak']['tanggal'],
+                    'pengesah' => $klaim['bak']['pengesah'],
+                    'penandatanganDistributor' => $klaim['bak']['penandatangan_distributor'],
+                    'dokumen' => $klaim['bak']['dokumen'],
+                    'nilaiPotongan' => $klaim['nilai_potongan'],
+                ])
             @endif
         </div>
     </div>

@@ -27,7 +27,8 @@ class DistributorKlaimController extends Controller implements HasMiddleware
      * @var array<string, array{0: string, 1: string}>
      */
     private const LENCANA_STATUS = [
-        KlaimService::STATUS_MENUNGGU_SAM => ['Menunggu verifikasi SAM', 'bg-amber-50 text-amber-700'],
+        KlaimService::STATUS_MENUNGGU_SAM => ['Menunggu hitung bersama SAM', 'bg-amber-50 text-amber-700'],
+        KlaimService::STATUS_PEMUSNAHAN => ['Menunggu pemusnahan', 'bg-amber-50 text-amber-700'],
         KlaimService::STATUS_DI_LOGISTIK => ['Diproses Logistik', 'bg-blue-50 text-blue-700'],
         KlaimService::STATUS_SELESAI => ['Selesai', 'bg-emerald-50 text-emerald-700'],
         KlaimService::STATUS_DIKEMBALIKAN => ['Dikembalikan', 'bg-red-50 text-red-700'],
@@ -35,11 +36,11 @@ class DistributorKlaimController extends Controller implements HasMiddleware
 
     /** @var list<string> */
     private const TAHAP_KLAIM = [
-        'Klaim Diajukan',
-        'Diteruskan ke Sales Area Manager',
-        'Verifikasi Fisik di Gudang',
-        'Pengesahan Berita Acara Kerusakan',
-        'Penyelesaian oleh Logistik Pusat',
+        'Hasil Sortir Diajukan',
+        'Penghitungan Bersama dengan SAM',
+        'Stock Take Form Ditandatangani',
+        'Pemusnahan Barang Rusak',
+        'Potongan Piutang oleh Logistik Pusat',
     ];
 
     private const RELASI_KLAIM = [
@@ -72,7 +73,7 @@ class DistributorKlaimController extends Controller implements HasMiddleware
         $tahunFiskal = TahunFiskal::query()->whereDate('tanggal_mulai', '<=', $hariIni)->whereDate('tanggal_selesai', '>=', $hariIni)->first();
         $kedatanganTerakhir = $this->penerimaanDistributor($distributor)->doesntHave('klaimRecordAsPenerimaan')
             ->with('pengiriman')->orderByDesc('tanggal_terima')->first();
-        $batasPenyortiran = $kedatanganTerakhir?->tanggal_terima->copy()->startOfDay()->addDays(KlaimService::HARI_PENYORTIRAN);
+        $batasPenyortiran = $kedatanganTerakhir ? KlaimService::batasSortir($kedatanganTerakhir->tanggal_terima) : null;
 
         return view('pages.klaim.distributor.beranda', [
             'distributor' => $distributor,
@@ -82,7 +83,7 @@ class DistributorKlaimController extends Controller implements HasMiddleware
             'tahunFiskal' => $tahunFiskal,
             'stats' => [
                 'menunggu_verifikasi' => $riwayat->where('status', KlaimService::STATUS_MENUNGGU_SAM)->count(),
-                'sisa_hari_sortir' => $batasPenyortiran ? (int) $hariIni->diffInDays($batasPenyortiran, false) : null,
+                'sisa_hari_sortir' => $batasPenyortiran ? (int) $hariIni->diffInWeekdays($batasPenyortiran->copy()->startOfDay(), false) : null,
                 'selesai_bulan_ini' => $riwayat->where('status', KlaimService::STATUS_SELESAI)
                     ->filter(fn (array $klaim) => $klaim['tanggal_selesai']?->isSameMonth($hariIni))->count(),
                 'karton_tahun_fiskal' => $tahunFiskal ? $riwayat
@@ -111,6 +112,8 @@ class DistributorKlaimController extends Controller implements HasMiddleware
             'kedatangan' => $kedatangan,
             'pilihAwal' => (string) $request->integer('penerimaan') ?: '',
             'jenisKerusakan' => KlaimService::JENIS_KERUSAKAN,
+            'jenisKurang' => KlaimService::JENIS_KURANG,
+            'hariKerjaSortir' => KlaimService::HARI_KERJA_SORTIR,
         ]);
     }
 
@@ -142,7 +145,7 @@ class DistributorKlaimController extends Controller implements HasMiddleware
         $klaim = $this->klaimService->ajukan((int) $nilai['id_penerimaan'], $distributor->id_distributor, $baris, $distributor->penggunaRecord);
 
         return redirect()->route('klaim.distributor.detail', $klaim)
-            ->with('success', 'Klaim '.KlaimService::kodeKlaim($klaim).' terkirim dan menunggu verifikasi Sales Area Manager.');
+            ->with('success', 'Hasil sortir '.KlaimService::kodeKlaim($klaim).' terkirim dan menunggu penghitungan bersama Sales Area Manager.');
     }
 
     public function detail(Request $request, Klaim $klaim): View
@@ -155,10 +158,12 @@ class DistributorKlaimController extends Controller implements HasMiddleware
         [$jumlahLewat, $keteranganBerjalan] = match ($klaim->status) {
             KlaimService::STATUS_SELESAI => [5, null],
             KlaimService::STATUS_DI_LOGISTIK => [4, 'Sedang berjalan'],
+            KlaimService::STATUS_PEMUSNAHAN => [3, 'Kaleng rusak dihancurkan dan difoto, disaksikan SAM'],
             KlaimService::STATUS_DIKEMBALIKAN => [0, 'Dikembalikan untuk diperbaiki'],
-            default => [2, 'Sedang berjalan'],
+            default => [1, 'Menunggu kunjungan SAM ke gudang'],
         };
-        $tanggalTahap = [$klaim->tanggal_pengajuan, $klaim->tanggal_pengajuan, $bak?->tanggal_pengesahan, $bak?->tanggal_pengesahan, $klaim->tanggal_penyelesaian];
+        $fotoPemusnahan = $klaim->detailKlaimRecords->flatMap->fotoBuktiRecords->where('sumber', KlaimService::SUMBER_PEMUSNAHAN);
+        $tanggalTahap = [$klaim->tanggal_pengajuan, $bak?->tanggal_pengesahan, $bak?->tanggal_pengesahan, $fotoPemusnahan->min('tanggal_unggah'), $klaim->tanggal_penyelesaian];
         $tahap = collect(self::TAHAP_KLAIM)->map(fn (string $nama, int $i) => [
             'nama' => $nama,
             'status' => $i < $jumlahLewat ? 'lewat' : ($i === $jumlahLewat ? 'berjalan' : 'belum'),
@@ -186,8 +191,14 @@ class DistributorKlaimController extends Controller implements HasMiddleware
                     'kode' => $bak->nomor_bak,
                     'tanggal' => $bak->tanggal_pengesahan,
                     'pengesah' => $bak->pengesah->nama,
-                    'url' => route('klaim.bak', $klaim),
+                    'penandatangan_distributor' => $bak->nama_penandatangan_distributor,
+                    'dokumen' => [
+                        'Stock Take Form' => route('klaim.bak', $klaim),
+                        'Good Return Advance' => route('klaim.good-return', $klaim),
+                        'Stock Disposal Write-off' => route('klaim.write-off', $klaim),
+                    ],
                 ] : null,
+                'nilai_potongan' => $bakSah ? KlaimService::nilaiWriteOff($klaim) : null,
             ],
             'tahap' => $tahap,
         ]);
@@ -218,12 +229,16 @@ class DistributorKlaimController extends Controller implements HasMiddleware
     {
         $baris = $penerimaan->detailPenerimaanRecordsAsPenerimaan;
         $dikembalikan = $penerimaan->klaimRecordAsPenerimaan;
+        $batas = KlaimService::batasSortir($penerimaan->tanggal_terima);
 
         return [
             'id' => $penerimaan->id_penerimaan,
             'nomor_po' => $penerimaan->pengiriman->po->nomor_po,
             'nomor_kontainer' => $penerimaan->pengiriman->nomor_kontainer,
             'tanggal_tiba' => $penerimaan->tanggal_terima->locale('id')->translatedFormat('d M Y'),
+            'batas_sortir' => $batas->locale('id')->translatedFormat('d M Y'),
+            // Sama dengan aturan di KlaimService::ajukan(): pengajuan ulang klaim yang dikembalikan tidak terkena tenggat.
+            'lewat_tenggat' => ! $dikembalikan && now()->greaterThan($batas),
             'jumlah_invoice' => (int) $baris->sum(fn (DetailPenerimaan $b) => $b->detailPengiriman->jumlah_dikirim),
             'jumlah_diterima' => (int) $baris->sum('jumlah_diterima'),
             'jumlah_baik' => (int) $baris->sum('jumlah_baik'),
@@ -232,6 +247,7 @@ class DistributorKlaimController extends Controller implements HasMiddleware
                 'kode' => $b->detailPengiriman->detailPo->produk->kode_sku,
                 'nama' => $b->detailPengiriman->detailPo->produk->nama_produk,
                 'maks' => KlaimService::maksimumKlaim($b),
+                'rusak' => max(0, (int) $b->jumlah_diterima - (int) $b->jumlah_baik),
             ])->values()->all(),
             'dikembalikan' => $dikembalikan ? [
                 'kode' => KlaimService::kodeKlaim($dikembalikan),

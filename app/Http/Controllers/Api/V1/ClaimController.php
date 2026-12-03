@@ -78,7 +78,7 @@ class ClaimController extends Controller
         return (new ClaimResource($claim->refresh()->load(self::EAGER_LOAD)))->response();
     }
 
-    /** Simpan hasil pemeriksaan fisik dan sahkan Berita Acara Kerusakan dalam satu langkah. */
+    /** Simpan hasil penghitungan bersama dan sahkan Stock Take Form (tanda tangan SAM dan distributor) dalam satu langkah. */
     public function verify(Request $request, Klaim $claim, KlaimService $service): JsonResponse
     {
         $values = $request->validate([
@@ -90,15 +90,35 @@ class ClaimController extends Controller
             'items.*.photos' => ['sometimes', 'array', 'max:8'],
             'items.*.photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'signature' => ['required', 'image', 'mimes:png', 'max:2048'],
+            'distributor_signer_name' => ['required', 'string', 'max:150'],
+            'distributor_signature' => ['required', 'image', 'mimes:png', 'max:2048'],
         ]);
         $hasil = collect($values['items'])->keyBy('id_detail_klaim')->all();
         $fotoLokasi = collect($values['items'])->mapWithKeys(fn (array $item, int $index) => [
             $item['id_detail_klaim'] => $request->file("items.{$index}.photos", []),
         ])->all();
-        DB::transaction(function () use ($service, $claim, $hasil, $fotoLokasi, $request) {
+        DB::transaction(function () use ($service, $claim, $hasil, $fotoLokasi, $request, $values) {
             $service->simpanVerifikasi($claim, $hasil, $fotoLokasi, $request->user());
-            $service->sahkan($claim, $request->file('signature')->get(), $request->user());
+            $service->sahkan(
+                $claim,
+                $request->file('signature')->get(),
+                $values['distributor_signer_name'],
+                $request->file('distributor_signature')->get(),
+                $request->user(),
+            );
         });
+
+        return (new ClaimResource($claim->refresh()->load(self::EAGER_LOAD)))->response();
+    }
+
+    /** Catat foto pemusnahan yang disaksikan SAM; klaim lalu diteruskan ke Logistik Pusat. */
+    public function disposal(Request $request, Klaim $claim, KlaimService $service): JsonResponse
+    {
+        $request->validate([
+            'photos' => ['required', 'array', 'min:1', 'max:8'],
+            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+        $service->catatPemusnahan($claim, $request->file('photos', []), $request->user());
 
         return (new ClaimResource($claim->refresh()->load(self::EAGER_LOAD)))->response();
     }
@@ -142,9 +162,10 @@ class ClaimController extends Controller
     {
         $this->authorizeClaim($request, $claim);
         $document = BeritaAcaraKerusakan::query()->whereKey($certificate)->where('id_klaim', $claim->id_klaim)->firstOrFail();
-        abort_unless(Storage::disk('local')->exists($document->tanda_tangan_digital), 404);
+        $path = $request->query('party') === 'distributor' ? $document->tanda_tangan_distributor : $document->tanda_tangan_digital;
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
 
-        return response()->file(Storage::disk('local')->path($document->tanda_tangan_digital));
+        return response()->file(Storage::disk('local')->path($path));
     }
 
     private function authorizeClaim(Request $request, Klaim $claim): void

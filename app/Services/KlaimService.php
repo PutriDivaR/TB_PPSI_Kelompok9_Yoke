@@ -10,21 +10,28 @@ use App\Models\Klaim;
 use App\Models\LogAktivitas;
 use App\Models\PenerimaanBarang;
 use App\Models\Pengguna;
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Aturan alur klaim retur, dipakai bersama oleh halaman web dan API v1.
+ * Aturan alur klaim barang rusak dalam perjalanan, dipakai bersama oleh halaman web dan API v1.
  *
- * Alur: Distributor ajukan -> SAM verifikasi fisik & sahkan BAK -> Logistik selesaikan.
+ * Alur (wawancara lanjutan 28 Nov 2026): Distributor sortir & ajukan hasil hitung -> SAM hitung bersama di gudang
+ * -> SAM dan distributor tanda tangani Stock Take Form -> pemusnahan disaksikan SAM & difoto
+ * -> Logistik selesaikan sebagai potongan piutang distributor.
  * SAM dapat mengembalikan ke distributor; Logistik dapat mengembalikan ke SAM.
+ * Retur kedaluwarsa dari toko tidak masuk sistem: sudah ditanggung lewat margin 1% bad stock.
  */
 class KlaimService
 {
     public const STATUS_MENUNGGU_SAM = 'Menunggu Verifikasi SAM';
+
+    public const STATUS_PEMUSNAHAN = 'Menunggu Pemusnahan';
 
     public const STATUS_DI_LOGISTIK = 'Diteruskan ke Logistik';
 
@@ -42,34 +49,80 @@ class KlaimService
 
     public const BAK_DIBATALKAN = 'Dibatalkan';
 
-    /** Distributor menyortir barang sekitar satu minggu setelah barang tiba di gudang. */
-    public const HARI_PENYORTIRAN = 7;
+    /** Sumber foto_bukti untuk dokumentasi pemusnahan kaleng yang disaksikan SAM. */
+    public const SUMBER_PEMUSNAHAN = 'Pemusnahan';
 
     /**
-     * Jenis kerusakan beserta penanggung dan alasannya.
+     * Sortir, hitung bersama, dan pengajuan klaim harus selesai dalam batas ini sejak barang diterima.
      *
-     * Daftar jenis ini masih sementara dan menunggu konfirmasi dari perusahaan.
-     * shortcut: Penyok/Bocor/Basah dianggap kerusakan Barang Dalam Perjalanan karena jenisnya saja
-     * tidak membedakan kerusakan penyimpanan gudang; perlu penyebab kerusakan jika aturan ini dipastikan.
+     * Sementara: narasumber menyebut 7 hari kalender lalu 7 hari kerja; dipakai nilai yang lebih longgar sampai dikonfirmasi.
+     */
+    public const HARI_KERJA_SORTIR = 7;
+
+    public const JENIS_KURANG = 'Kurang Jumlah';
+
+    private const ALASAN_PERJALANAN = 'Kerusakan yang ditemukan saat sortir kedatangan terjadi selama Barang Dalam Perjalanan, dan dipastikan SAM saat penghitungan bersama.';
+
+    /**
+     * Jenis kerusakan beserta penanggung dan alasannya. Semua klaim yang masuk sistem ditanggung perusahaan.
+     *
+     * Sementara: daftar jenis resmi belum dikonfirmasi; narasumber hanya menyebut penyok dan kaleng bocor.
+     * Karton sobek tidak dicantumkan karena isinya dikemas ulang dan tetap layak jual.
      *
      * @var array<string, array{penanggung: string, alasan: string}>
      */
     public const JENIS_KERUSAKAN = [
-        'Penyok' => ['penanggung' => 'Perusahaan', 'alasan' => 'Kerusakan fisik yang ditemukan saat penyortiran kedatangan dianggap terjadi selama Barang Dalam Perjalanan, dan dipastikan SAM saat pemeriksaan fisik.'],
-        'Bocor' => ['penanggung' => 'Perusahaan', 'alasan' => 'Kerusakan fisik yang ditemukan saat penyortiran kedatangan dianggap terjadi selama Barang Dalam Perjalanan, dan dipastikan SAM saat pemeriksaan fisik.'],
-        'Basah' => ['penanggung' => 'Perusahaan', 'alasan' => 'Kerusakan fisik yang ditemukan saat penyortiran kedatangan dianggap terjadi selama Barang Dalam Perjalanan, dan dipastikan SAM saat pemeriksaan fisik.'],
-        'Kurang Jumlah' => ['penanggung' => 'Perusahaan', 'alasan' => 'Barang yang kurang terhadap invoice menjadi tanggungan perusahaan.'],
-        'Kedaluwarsa' => ['penanggung' => 'Distributor', 'alasan' => 'Retur kedaluwarsa menjadi tanggungan distributor.'],
+        'Penyok' => ['penanggung' => 'Perusahaan', 'alasan' => self::ALASAN_PERJALANAN],
+        'Bocor' => ['penanggung' => 'Perusahaan', 'alasan' => self::ALASAN_PERJALANAN],
+        'Basah' => ['penanggung' => 'Perusahaan', 'alasan' => self::ALASAN_PERJALANAN],
+        self::JENIS_KURANG => ['penanggung' => 'Perusahaan', 'alasan' => 'Barang yang kurang terhadap invoice menjadi tanggungan perusahaan.'],
     ];
 
     /**
-     * Bentuk penyelesaian klaim oleh Logistik Pusat.
-     *
-     * Daftar ini masih sementara dan menunggu konfirmasi dari perusahaan.
+     * Bentuk penyelesaian klaim oleh Logistik Pusat: nilai klaim dipotongkan dari piutang distributor.
      *
      * @var list<string>
      */
-    public const BENTUK_PENYELESAIAN = ['Ganti Rugi', 'Penyesuaian Catatan Kewajiban'];
+    public const BENTUK_PENYELESAIAN = ['Potongan Piutang'];
+
+    /** Batas akhir sortir dan pengajuan klaim untuk kedatangan yang diterima pada tanggal ini. */
+    public static function batasSortir(CarbonInterface $diterima): CarbonInterface
+    {
+        // shortcut: hari libur nasional belum dikecualikan; tambahkan kalender libur bila tenggat hari kerja dipastikan.
+        return $diterima->copy()->startOfDay()->addWeekdays(self::HARI_KERJA_SORTIR)->endOfDay();
+    }
+
+    /**
+     * Hasil sortir per produk: barang rusak saat bongkar dipisah menjadi layak jual (dikemas ulang, tidak diklaim)
+     * dan tidak layak jual (diklaim). Relasi detail penerimaan dan produk harus sudah dimuat.
+     *
+     * @return Collection<int, array{produk: string, rusak: int, tidak_layak: int, layak_jual: int, kurang: int}>
+     */
+    public static function hasilSortir(Klaim $klaim): Collection
+    {
+        return $klaim->detailKlaimRecords->groupBy('id_detail_penerimaan')->map(function (Collection $baris) {
+            $penerimaan = $baris->first()->detailPenerimaan;
+            $jumlah = fn (DetailKlaim $detail) => (int) ($detail->jumlah_terverifikasi ?? $detail->jumlah);
+            $rusak = max(0, (int) $penerimaan->jumlah_diterima - (int) $penerimaan->jumlah_baik);
+            $tidakLayak = (int) $baris->where('jenis_kerusakan', '!==', self::JENIS_KURANG)->sum($jumlah);
+
+            return [
+                'produk' => $penerimaan->detailPengiriman->detailPo->produk->nama_produk,
+                'rusak' => $rusak,
+                'tidak_layak' => $tidakLayak,
+                'layak_jual' => max(0, $rusak - $tidakLayak),
+                'kurang' => (int) $baris->where('jenis_kerusakan', self::JENIS_KURANG)->sum($jumlah),
+            ];
+        })->values();
+    }
+
+    /** Nilai Stock Disposal Write-off: jumlah terverifikasi x harga produk per karton. Relasi produk harus sudah dimuat. */
+    public static function nilaiWriteOff(Klaim $klaim): float
+    {
+        return (float) $klaim->detailKlaimRecords->sum(
+            fn (DetailKlaim $detail) => (int) $detail->jumlah_terverifikasi * (float) $detail->detailPenerimaan->detailPengiriman->detailPo->produk->harga
+        );
+    }
 
     /** Jumlah karton yang paling banyak bisa diklaim dari satu baris penerimaan: barang kurang + barang tidak layak jual. */
     public static function maksimumKlaim(DetailPenerimaan $baris): int
@@ -94,6 +147,10 @@ class KlaimService
             $klaim = Klaim::query()->where('id_penerimaan', $idPenerimaan)->lockForUpdate()->with('detailKlaimRecords.fotoBuktiRecords')->first();
             if ($klaim && $klaim->status !== self::STATUS_DIKEMBALIKAN) {
                 throw ValidationException::withMessages(['id_penerimaan' => 'Kedatangan ini sudah memiliki klaim yang sedang diproses.']);
+            }
+            // Pengajuan ulang klaim yang dikembalikan tetap boleh walau lewat tenggat, karena sortirnya sudah dilaporkan tepat waktu.
+            if (! $klaim && now()->greaterThan(self::batasSortir($penerimaan->tanggal_terima))) {
+                throw ValidationException::withMessages(['id_penerimaan' => 'Batas sortir dan pengajuan klaim ('.self::HARI_KERJA_SORTIR.' hari kerja sejak barang diterima) sudah lewat.']);
             }
             $this->pastikanJumlahDalamBatas($penerimaan, $baris);
             $diajukanUlang = $klaim !== null;
@@ -175,38 +232,72 @@ class KlaimService
         });
     }
 
-    /** Sahkan Berita Acara Kerusakan dan teruskan klaim ke Logistik Pusat. */
-    public function sahkan(Klaim $klaim, string $tandaTanganPng, Pengguna $sam): BeritaAcaraKerusakan
+    /**
+     * Sahkan Stock Take Form dengan tanda tangan SAM dan perwakilan distributor.
+     *
+     * Klaim lanjut ke pemusnahan, atau langsung ke Logistik bila pemusnahan sudah didokumentasikan sebelumnya.
+     */
+    public function sahkan(Klaim $klaim, string $tandaTanganSamPng, string $namaDistributor, string $tandaTanganDistributorPng, Pengguna $sam): BeritaAcaraKerusakan
     {
-        $berkasLama = null;
-        $bak = DB::transaction(function () use ($klaim, $tandaTanganPng, $sam, &$berkasLama) {
-            $terkunci = $this->kunciDenganStatus($klaim, self::STATUS_MENUNGGU_SAM);
-            if ($terkunci->detailKlaimRecords()->where('status_verifikasi', self::VERIFIKASI_MENUNGGU)->exists()) {
-                throw ValidationException::withMessages(['tanda_tangan' => 'Selesaikan verifikasi fisik semua baris sebelum mengesahkan berita acara.']);
-            }
-            $path = 'klaim/tanda-tangan/'.Str::ulid().'.png';
-            abort_unless(Storage::disk('local')->put($path, $tandaTanganPng), 500, 'Berkas tanda tangan gagal disimpan.');
+        $berkasLama = [];
+        $berkasBaru = [];
+        try {
+            $bak = DB::transaction(function () use ($klaim, $tandaTanganSamPng, $namaDistributor, $tandaTanganDistributorPng, $sam, &$berkasLama, &$berkasBaru) {
+                $terkunci = $this->kunciDenganStatus($klaim, self::STATUS_MENUNGGU_SAM);
+                if ($terkunci->detailKlaimRecords()->where('status_verifikasi', self::VERIFIKASI_MENUNGGU)->exists()) {
+                    throw ValidationException::withMessages(['tanda_tangan' => 'Selesaikan penghitungan bersama semua baris sebelum menandatangani Stock Take Form.']);
+                }
+                $berkasBaru = [$this->simpanTandaTangan($tandaTanganSamPng), $this->simpanTandaTangan($tandaTanganDistributorPng)];
 
-            $nilai = ['id_pengesah' => $sam->id_pengguna, 'tanggal_pengesahan' => now(), 'tanda_tangan_digital' => $path, 'status' => self::BAK_DISAHKAN];
-            $bak = BeritaAcaraKerusakan::query()->where('id_klaim', $terkunci->id_klaim)->lockForUpdate()->first();
-            if ($bak) {
-                // Klaim yang dikembalikan Logistik disahkan ulang pada dokumen yang sama; nomornya tetap.
-                $berkasLama = $bak->tanda_tangan_digital;
-                $bak->update($nilai);
-            } else {
-                $bak = BeritaAcaraKerusakan::query()->create($nilai + ['id_klaim' => $terkunci->id_klaim, 'nomor_bak' => 'TMP-'.Str::ulid()]);
-                $bak->update(['nomor_bak' => self::kodeBak($bak)]);
-            }
-            $terkunci->update(['status' => self::STATUS_DI_LOGISTIK, 'catatan_pengembalian' => null]);
-            $this->catat($sam, 'Sahkan '.$bak->nomor_bak);
+                $nilai = [
+                    'id_pengesah' => $sam->id_pengguna,
+                    'tanggal_pengesahan' => now(),
+                    'tanda_tangan_digital' => $berkasBaru[0],
+                    'nama_penandatangan_distributor' => $namaDistributor,
+                    'tanda_tangan_distributor' => $berkasBaru[1],
+                    'status' => self::BAK_DISAHKAN,
+                ];
+                $bak = BeritaAcaraKerusakan::query()->where('id_klaim', $terkunci->id_klaim)->lockForUpdate()->first();
+                if ($bak) {
+                    // Klaim yang dikembalikan Logistik disahkan ulang pada dokumen yang sama; nomornya tetap.
+                    $berkasLama = array_filter([$bak->tanda_tangan_digital, $bak->tanda_tangan_distributor]);
+                    $bak->update($nilai);
+                } else {
+                    $bak = BeritaAcaraKerusakan::query()->create($nilai + ['id_klaim' => $terkunci->id_klaim, 'nomor_bak' => 'TMP-'.Str::ulid()]);
+                    $bak->update(['nomor_bak' => self::kodeBak($bak)]);
+                }
+                $sudahDimusnahkan = $this->adaFotoPemusnahan($terkunci);
+                $terkunci->update(['status' => $sudahDimusnahkan ? self::STATUS_DI_LOGISTIK : self::STATUS_PEMUSNAHAN, 'catatan_pengembalian' => null]);
+                $this->catat($sam, 'Sahkan '.$bak->nomor_bak);
 
-            return $bak;
-        });
-        if ($berkasLama) {
-            Storage::disk('local')->delete($berkasLama);
+                return $bak;
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($berkasBaru);
+            throw $e;
         }
+        Storage::disk('local')->delete($berkasLama);
 
         return $bak;
+    }
+
+    /**
+     * Catat pemusnahan kaleng rusak yang disaksikan SAM, lalu teruskan klaim ke Logistik Pusat.
+     *
+     * @param  list<UploadedFile>  $foto
+     */
+    public function catatPemusnahan(Klaim $klaim, array $foto, Pengguna $sam): void
+    {
+        if ($foto === []) {
+            throw ValidationException::withMessages(['foto_pemusnahan' => 'Unggah minimal satu foto pemusnahan.']);
+        }
+        DB::transaction(function () use ($klaim, $foto, $sam) {
+            $terkunci = $this->kunciDenganStatus($klaim, self::STATUS_PEMUSNAHAN);
+            // shortcut: foto_bukti terikat ke baris klaim, jadi foto pemusnahan seluruh klaim disimpan pada baris pertama.
+            $this->simpanFoto($terkunci->detailKlaimRecords()->orderBy('id_detail_klaim')->firstOrFail(), $foto, self::SUMBER_PEMUSNAHAN);
+            $terkunci->update(['status' => self::STATUS_DI_LOGISTIK]);
+            $this->catat($sam, 'Catat pemusnahan klaim #'.$klaim->id_klaim);
+        });
     }
 
     public function kembalikanKeDistributor(Klaim $klaim, string $catatan, Pengguna $sam): void
@@ -248,9 +339,16 @@ class KlaimService
         return 'KLM-'.str_pad((string) $klaim->id_klaim, 5, '0', STR_PAD_LEFT);
     }
 
+    /** Nomor Stock Take Form; tabelnya tetap bernama berita_acara_kerusakan. */
     public static function kodeBak(BeritaAcaraKerusakan $bak): string
     {
-        return 'BAK-'.str_pad((string) $bak->id_bak, 5, '0', STR_PAD_LEFT);
+        return 'STF-'.str_pad((string) $bak->id_bak, 5, '0', STR_PAD_LEFT);
+    }
+
+    public function adaFotoPemusnahan(Klaim $klaim): bool
+    {
+        return FotoBukti::query()->where('sumber', self::SUMBER_PEMUSNAHAN)
+            ->whereHas('detailKlaim', fn ($query) => $query->where('id_klaim', $klaim->id_klaim))->exists();
     }
 
     /** @param  list<array{id_detail_penerimaan: int, jenis_kerusakan: string, jumlah: int}>  $baris */
@@ -296,6 +394,14 @@ class KlaimService
                 'sumber' => $sumber,
             ]);
         }
+    }
+
+    private function simpanTandaTangan(string $png): string
+    {
+        $path = 'klaim/tanda-tangan/'.Str::ulid().'.png';
+        abort_unless(Storage::disk('local')->put($path, $png), 500, 'Berkas tanda tangan gagal disimpan.');
+
+        return $path;
     }
 
     private function catat(?Pengguna $pelaku, string $aksi): void
