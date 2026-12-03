@@ -91,7 +91,7 @@
                                         $jumlahDiterimaAwal = (int) old('items.'.$dp->id_detail_pengiriman.'.jumlah_diterima', $penerimaanBaris?->jumlah_diterima ?? $dp->jumlah_dikirim);
                                         $jumlahBaikAwal = (int) old('items.'.$dp->id_detail_pengiriman.'.jumlah_baik', min($penerimaanBaris?->jumlah_baik ?? $jumlahDiterimaAwal, $jumlahDiterimaAwal));
                                     @endphp
-                                    <tr>
+                                    <tr x-data="{ diterima: {{ $jumlahDiterimaAwal }}, baik: {{ $jumlahBaikAwal }} }">
                                         <td class="px-3 py-2">
                                             <span class="block font-semibold text-slate-800">{{ $dp->detailPo?->produk?->nama_produk ?? '-' }}</span>
                                             <span class="text-[10px] text-slate-500">{{ $dp->detailPo?->produk?->kode_sku ?? '-' }}</span>
@@ -99,10 +99,25 @@
                                         </td>
                                         <td class="px-3 py-2 text-right font-semibold">{{ number_format($dp->jumlah_dikirim, 0, ',', '.') }}</td>
                                         <td class="px-3 py-2">
-                                            <input type="number" name="items[{{ $dp->id_detail_pengiriman }}][jumlah_diterima]" value="{{ $jumlahDiterimaAwal }}" min="0" max="{{ $dp->jumlah_dikirim }}" required class="w-28 rounded-lg border-slate-300 py-1.5 text-right text-xs focus:border-emerald-500 focus:ring-emerald-500">
+                                            <input type="number"
+                                                   name="items[{{ $dp->id_detail_pengiriman }}][jumlah_diterima]"
+                                                   value="{{ $jumlahDiterimaAwal }}"
+                                                   x-model.number="diterima"
+                                                   @input="if (Number(baik) > Number(diterima)) { baik = Number(diterima); }"
+                                                   min="0"
+                                                   max="{{ $dp->jumlah_dikirim }}"
+                                                   required
+                                                   class="w-28 rounded-lg border-slate-300 py-1.5 text-right text-xs focus:border-emerald-500 focus:ring-emerald-500">
                                         </td>
                                         <td class="px-3 py-2">
-                                            <input type="number" name="items[{{ $dp->id_detail_pengiriman }}][jumlah_baik]" value="{{ $jumlahBaikAwal }}" min="0" max="{{ $jumlahDiterimaAwal }}" required class="w-28 rounded-lg border-slate-300 py-1.5 text-right text-xs focus:border-emerald-500 focus:ring-emerald-500">
+                                            <input type="number"
+                                                   name="items[{{ $dp->id_detail_pengiriman }}][jumlah_baik]"
+                                                   value="{{ $jumlahBaikAwal }}"
+                                                   x-model.number="baik"
+                                                   min="0"
+                                                   :max="diterima"
+                                                   required
+                                                   class="w-28 rounded-lg border-slate-300 py-1.5 text-right text-xs focus:border-emerald-500 focus:ring-emerald-500">
                                         </td>
                                     </tr>
                                 @endforeach

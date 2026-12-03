@@ -230,9 +230,10 @@
                     <label class="text-xs font-semibold text-slate-600">Status:</label>
                     <select name="status" onchange="this.form.submit()" class="text-xs rounded-lg border-slate-300 py-1.5 px-3 bg-white font-medium focus:ring-red-500 focus:border-red-500">
                         <option value="semua" {{ $filterStatus === 'semua' ? 'selected' : '' }}>Semua</option>
+                        <option value="Menunggu Muat" {{ $filterStatus === 'Menunggu Muat' ? 'selected' : '' }}>Menunggu Muat</option>
                         <option value="Dalam Perjalanan" {{ $filterStatus === 'Dalam Perjalanan' ? 'selected' : '' }}>Dalam Perjalanan</option>
                         <option value="Terlambat" {{ $filterStatus === 'Terlambat' ? 'selected' : '' }}>Terlambat</option>
-                        <option value="Menunggu Muat" {{ $filterStatus === 'Menunggu Muat' ? 'selected' : '' }}>Menunggu Muat</option>
+                        <option value="Sampai di Gudang" {{ $filterStatus === 'Sampai di Gudang' ? 'selected' : '' }}>Sampai di Gudang</option>
                         <option value="Diterima Sebagian" {{ $filterStatus === 'Diterima Sebagian' ? 'selected' : '' }}>Penerimaan Sebagian</option>
                         <option value="Selesai" {{ $filterStatus === 'Selesai' ? 'selected' : '' }}>Selesai</option>
                     </select>
@@ -242,13 +243,16 @@
                 <div class="flex items-center gap-2">
                     <label class="text-xs font-semibold text-slate-600">Periode:</label>
                     <select name="periode" onchange="this.form.submit()" class="text-xs rounded-lg border-slate-300 py-1.5 px-3 bg-white font-medium focus:ring-red-500 focus:border-red-500">
-                        <option value="current">Periode Berjalan (Nov 2026)</option>
-                        <option value="2026-10">Oktober 2026</option>
-                        <option value="2026-09">September 2026</option>
+                        <option value="semua" {{ (!$filterPeriode || $filterPeriode === 'semua') ? 'selected' : '' }}>Semua Periode</option>
+                        @foreach($periodeList ?? [] as $periodeVal)
+                            <option value="{{ $periodeVal }}" {{ $filterPeriode === $periodeVal ? 'selected' : '' }}>
+                                {{ \Carbon\Carbon::createFromFormat('Y-m', $periodeVal)->translatedFormat('F Y') }}
+                            </option>
+                        @endforeach
                     </select>
                 </div>
 
-                @if($filterDistributor || $filterStatus || $filterPeriode)
+                @if(($filterDistributor && $filterDistributor !== 'semua') || ($filterStatus && $filterStatus !== 'semua') || ($filterPeriode && $filterPeriode !== 'semua'))
                 <a href="{{ route('monitoring.index') }}" class="text-xs text-red-600 font-semibold hover:underline flex items-center gap-1 ml-auto">
                     <i class="fa-solid fa-rotate-left text-[10px]"></i> Reset Filter
                 </a>
@@ -363,12 +367,12 @@
                                     </a>
                                 @endif
 
-                                <!-- Tombol Konfirmasi Penerimaan (Khusus Distributor jika belum diterima dan sudah sampai) -->
-                                @if($currentRole === 'distributor' && $shipment->status !== 'Selesai' && !$shipment->penerimaanBarangRecord)
+                                <!-- Tombol Konfirmasi Penerimaan (Khusus Distributor jika sudah sampai gudang dan belum lengkap) -->
+                                @if($currentRole === 'distributor' && ($shipment->sudah_tiba ?? false) && $shipment->status !== 'Selesai' && !($shipment->penerimaan_lengkap ?? false))
                                     <a href="{{ route('monitoring.konfirmasi', $shipment->id_pengiriman) }}" 
                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition shadow-sm">
                                         <i class="fa-solid fa-clipboard-check text-[11px]"></i>
-                                        Konfirmasi Terima
+                                        {{ $shipment->penerimaanBarangRecord ? 'Perbarui Penerimaan' : 'Konfirmasi Terima' }}
                                     </a>
                                 @endif
 

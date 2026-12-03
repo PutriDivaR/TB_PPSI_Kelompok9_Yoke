@@ -12,6 +12,7 @@ use App\Models\Pengiriman;
 use App\Models\Peran;
 use App\Models\PurchaseOrder;
 use App\Models\Wilayah;
+use Illuminate\Support\Str;
 use Tests\Concerns\MembangunSkemaYoke;
 use Tests\TestCase;
 
@@ -689,5 +690,67 @@ class MonitoringPengirimanTest extends TestCase
             ->get('/monitoring/detail/'.$this->pengiriman->id_pengiriman)
             ->assertOk()
             ->assertSee('Selesai & Diterima', false);
+    }
+
+    public function test_konfirmasi_terima_button_only_appears_after_shipment_reaches_sampai_di_gudang(): void
+    {
+        // Saat masih di pelabuhan / dalam perjalanan (milestone < 6), tombol Konfirmasi Terima TIDAK boleh muncul
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring')
+            ->assertOk()
+            ->assertSee($this->pengiriman->nomor_kontainer)
+            ->assertDontSee('Konfirmasi Terima');
+
+        // Setelah milestone 6 (Barang Sudah Sampai) tercatat, tombol Konfirmasi Terima muncul
+        MilestonePengiriman::create([
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'urutan' => 6,
+            'nama_tahap' => 'Barang Sudah Sampai',
+            'tanggal_pembaruan' => now(),
+        ]);
+        $this->pengiriman->update(['status' => 'Sampai di Gudang']);
+
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring')
+            ->assertOk()
+            ->assertSee('Konfirmasi Terima');
+    }
+
+    public function test_dashboard_filters_by_periode_and_sampai_di_gudang_status_accurately(): void
+    {
+        $forecastOktober = Forecast::factory()->create([
+            'id_distributor' => $this->distributor->id_distributor,
+            'periode' => '2026-10-01',
+            'status' => 'Disetujui',
+        ]);
+        $poOktober = PurchaseOrder::factory()->create([
+            'id_forecast' => $forecastOktober->id_forecast,
+            'status' => 'Disetujui',
+        ]);
+        Pengiriman::factory()->create([
+            'id_po' => $poOktober->id_po,
+            'nomor_kontainer' => 'CNTR-OKT-001',
+            'status' => 'Sampai di Gudang',
+            'eta_awal' => '2026-10-15',
+            'eta_terkini' => '2026-10-15',
+        ]);
+
+        // Filter periode 2026-10 hanya menampilkan CNTR-OKT-001 di tabel, tidak menampilkan CNTR-2026-001 (Des 2026)
+        $htmlPeriode = $this->actingAs($this->userLogistik)
+            ->get('/monitoring?periode=2026-10')
+            ->assertOk()
+            ->getContent();
+        $tbodyPeriode = Str::before(Str::after($htmlPeriode, '<tbody class="divide-y divide-slate-200/80 font-medium">'), '</tbody>');
+        $this->assertStringContainsString('CNTR-OKT-001', $tbodyPeriode);
+        $this->assertStringNotContainsString($this->pengiriman->nomor_kontainer, $tbodyPeriode);
+
+        // Filter status "Sampai di Gudang" menampilkan CNTR-OKT-001 di tabel, tidak menampilkan CNTR-2026-001
+        $htmlStatus = $this->actingAs($this->userLogistik)
+            ->get('/monitoring?status=Sampai+di+Gudang')
+            ->assertOk()
+            ->getContent();
+        $tbodyStatus = Str::before(Str::after($htmlStatus, '<tbody class="divide-y divide-slate-200/80 font-medium">'), '</tbody>');
+        $this->assertStringContainsString('CNTR-OKT-001', $tbodyStatus);
+        $this->assertStringNotContainsString($this->pengiriman->nomor_kontainer, $tbodyStatus);
     }
 }
