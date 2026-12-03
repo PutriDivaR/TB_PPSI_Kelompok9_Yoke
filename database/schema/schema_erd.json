@@ -1082,6 +1082,24 @@
           "unique": false,
           "type": "VARCHAR(40)",
           "nullable": false
+        },
+        {
+          "name": "nama_penandatangan_distributor",
+          "w": false,
+          "pk": false,
+          "fk": null,
+          "unique": false,
+          "type": "VARCHAR(150)",
+          "nullable": true
+        },
+        {
+          "name": "tanda_tangan_distributor",
+          "w": false,
+          "pk": false,
+          "fk": null,
+          "unique": false,
+          "type": "VARCHAR(255)",
+          "nullable": true
         }
       ],
       "skf": "SKF 18, SKF 19"

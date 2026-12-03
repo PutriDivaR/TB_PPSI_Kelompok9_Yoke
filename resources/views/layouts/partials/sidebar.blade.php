@@ -67,7 +67,7 @@
                     </a>
                     <a href="{{ route('klaim.logistik.proses') }}" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 {{ request()->routeIs('klaim.logistik.*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'text-slate-300' }}">
                         <i class="fa-solid fa-file-signature w-4 {{ request()->routeIs('klaim.logistik.*') ? 'text-red-500' : 'text-slate-400' }}"></i>
-                        <span>Proses Klaim & BAK</span>
+                        <span>Proses Klaim & Potongan Piutang</span>
                     </a>
                 </div>
             </div>
@@ -80,7 +80,7 @@
                 <div class="space-y-1">
                     <a href="{{ route('klaim.sam.antrean') }}" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 {{ request()->routeIs('klaim.sam.*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'text-slate-300' }}">
                         <i class="fa-solid fa-pen-nib w-4 {{ request()->routeIs('klaim.sam.*') ? 'text-red-500' : 'text-slate-400' }}"></i>
-                        <span>Verifikasi & E-Sign BAK</span>
+                        <span>Hitung Bersama & Stock Take</span>
                     </a>
                     <a href="{{ route('monitoring.index') }}" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 {{ request()->routeIs('monitoring.*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'text-slate-300' }}">
                         <i class="fa-solid fa-truck-fast w-4 {{ request()->routeIs('monitoring.*') ? 'text-red-500' : 'text-slate-400' }}"></i>

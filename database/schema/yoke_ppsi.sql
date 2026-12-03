@@ -253,6 +253,7 @@ CREATE TABLE `detail_penerimaan` (
   CONSTRAINT `ck_detail_penerimaan_2` CHECK (jumlah_baik >= 0 AND jumlah_baik <= jumlah_diterima)
 ) ENGINE=InnoDB;
 
+-- Padanan Stock Take Form: ditandatangani Sales Area Manager (id_pengesah) dan perwakilan distributor.
 CREATE TABLE `berita_acara_kerusakan` (
   `id_bak` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `id_klaim` BIGINT UNSIGNED NOT NULL,
@@ -261,6 +262,8 @@ CREATE TABLE `berita_acara_kerusakan` (
   `tanggal_pengesahan` DATETIME NOT NULL,
   `tanda_tangan_digital` VARCHAR(255) NOT NULL,
   `status` VARCHAR(40) NOT NULL,
+  `nama_penandatangan_distributor` VARCHAR(150) NULL,
+  `tanda_tangan_distributor` VARCHAR(255) NULL,
   PRIMARY KEY (`id_bak`),
   CONSTRAINT `uq_berita_acara_kerusakan_id_klaim` UNIQUE (`id_klaim`),
   CONSTRAINT `uq_berita_acara_kerusakan_nomor_bak` UNIQUE (`nomor_bak`),

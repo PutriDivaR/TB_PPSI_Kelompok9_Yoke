@@ -27,16 +27,52 @@
             <p class="text-[10px] text-slate-500">Terjadwal {{ $tanggalEpo(now(), 'd M Y') }}</p>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Berita Acara Disahkan</p><i class="fa-solid fa-file-signature text-emerald-500"></i></div>
-            <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ number_format($stats['bak_bulan_ini'], 0, ',', '.') }} <span class="text-xs text-slate-500">BAK</span></p>
+            <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Stock Take Form Ditandatangani</p><i class="fa-solid fa-file-signature text-emerald-500"></i></div>
+            <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ number_format($stats['bak_bulan_ini'], 0, ',', '.') }} <span class="text-xs text-slate-500">Dokumen</span></p>
             <p class="text-[10px] text-slate-500">Bulan {{ $tanggalEpo(now(), 'F Y') }}</p>
         </div>
     </div>
 
     <div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-sm px-4 py-3 flex items-start gap-3">
         <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
-        <p>Pemeriksaan fisik wajib dilakukan langsung di gudang distributor. Berita Acara Kerusakan hanya dapat disahkan setelah barang diperiksa di tempat.</p>
+        <p>Penghitungan hasil sortir wajib disaksikan langsung di gudang distributor. Stock Take Form ditandatangani bersama perwakilan distributor di tempat, lalu pemusnahan kaleng rusak disaksikan dan difoto.</p>
     </div>
+
+    @if ($pemusnahan->isNotEmpty())
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm">
+        <div class="px-5 pt-4 pb-3 border-b border-slate-100">
+            <p class="text-sm font-bold text-slate-900">Menunggu Pemusnahan <span class="ml-1 text-[10px] bg-red-600 text-white rounded-full px-1.5">{{ $pemusnahan->count() }}</span></p>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm min-w-190">
+                <thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                    <tr>
+                        <th class="px-5 py-3 text-left">Kode Klaim & STF</th>
+                        <th class="px-5 py-3 text-left">Distributor & Kota</th>
+                        <th class="px-5 py-3 text-left">Nomor Kontainer</th>
+                        <th class="px-5 py-3 text-right">Dimusnahkan</th>
+                        <th class="px-5 py-3 text-left">Ditandatangani</th>
+                        <th class="px-5 py-3 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach ($pemusnahan as $klaim)
+                        <tr class="hover:bg-slate-50">
+                            <td class="px-5 py-3"><p class="font-mono text-[10px] font-bold text-red-600">{{ $klaim['kode'] }}</p><p class="font-mono text-[10px] text-slate-500">{{ $klaim['kode_stf'] }}</p></td>
+                            <td class="px-5 py-3"><p class="font-semibold text-slate-900">{{ $klaim['distributor'] }}</p><p class="text-[11px] text-slate-500">{{ $klaim['kota'] }}</p></td>
+                            <td class="px-5 py-3">{{ $klaim['nomor_kontainer'] }}</td>
+                            <td class="px-5 py-3 text-right font-semibold">{{ number_format($klaim['jumlah_karton'], 0, ',', '.') }} karton</td>
+                            <td class="px-5 py-3 text-slate-500">{{ $klaim['tanggal_disahkan'] ? $tanggalEpo($klaim['tanggal_disahkan'], 'd M Y') : '-' }}</td>
+                            <td class="px-5 py-3 text-center">
+                                <a href="{{ route('klaim.sam.pemusnahan', $klaim['id']) }}" class="inline-block text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded">Catat Pemusnahan</a>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
 
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm">
         <div class="px-5 pt-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
@@ -87,7 +123,7 @@
                                 </form>
                             </td>
                             <td class="px-5 py-3 text-center">
-                                <a href="{{ route('klaim.sam.verifikasi', $klaim['id']) }}" class="inline-block text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded">Mulai Verifikasi</a>
+                                <a href="{{ route('klaim.sam.verifikasi', $klaim['id']) }}" class="inline-block text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded">Mulai Hitung Bersama</a>
                             </td>
                         </tr>
                     @empty
