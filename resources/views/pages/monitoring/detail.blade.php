@@ -105,16 +105,20 @@
 
             <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/70">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status Terakhir</span>
+                @php
+                    $evalDetail = $shipment->evaluasi_sla ?? null;
+                    $isLateDetail = $shipment->status === 'Terlambat' || ($evalDetail['is_terlambat'] ?? false);
+                @endphp
                 <div class="mt-1">
-                    @if($shipment->status === 'Dalam Perjalanan')
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
-                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                            Dalam Perjalanan
-                        </span>
-                    @elseif($shipment->status === 'Terlambat')
+                    @if($isLateDetail)
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-red-100 text-red-800">
                             <span class="w-2 h-2 rounded-full bg-red-600"></span>
                             Terlambat
+                        </span>
+                    @elseif($shipment->status === 'Dalam Perjalanan')
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                            Dalam Perjalanan
                         </span>
                     @elseif($shipment->status === 'Diterima Sebagian')
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800">
@@ -272,13 +276,29 @@
 
             <div class="relative space-y-6 before:absolute before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
                 @forelse($shipment->milestonePengirimanRecords as $milestone)
+                @php
+                    $slaDetail = $shipment->evaluasi_sla['milestone_sla'][(int) $milestone->urutan] ?? null;
+                @endphp
                 <div class="relative flex items-start gap-4 group">
-                    <span class="relative z-10 w-7 h-7 rounded-full bg-red-600 border-2 border-white shadow-sm flex items-center justify-center text-white text-xs font-black shrink-0">
+                    <span class="relative z-10 w-7 h-7 rounded-full {{ ($slaDetail['lewat_hari'] ?? 0) > 0 ? 'bg-amber-500' : 'bg-red-600' }} border-2 border-white shadow-sm flex items-center justify-center text-white text-xs font-black shrink-0">
                         {{ $milestone->urutan }}
                     </span>
                     <div class="min-w-0 flex-1 pt-0.5">
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                            <span class="text-sm font-black text-slate-900 tracking-tight">{{ $milestone->nama_tahap }}</span>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-sm font-black text-slate-900 tracking-tight">{{ $milestone->nama_tahap }}</span>
+                                @if($slaDetail && $slaDetail['durasi_hari'] !== null)
+                                    @if($slaDetail['lewat_hari'] > 0)
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                                            {{ $slaDetail['durasi_hari'] }} hr (Lewat SLA +{{ $slaDetail['lewat_hari'] }} hr)
+                                        </span>
+                                    @else
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            {{ $slaDetail['durasi_hari'] }}/{{ $slaDetail['sla_hari'] }} hr &middot; Tepat SLA
+                                        </span>
+                                    @endif
+                                @endif
+                            </div>
                             <span class="text-[11px] font-semibold text-slate-500 shrink-0">
                                 {{ \Carbon\Carbon::parse($milestone->tanggal_pembaruan)->translatedFormat('d M Y') }} &middot; {{ \Carbon\Carbon::parse($milestone->tanggal_pembaruan)->format('H:i') }} WIB
                             </span>

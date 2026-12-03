@@ -327,38 +327,48 @@
                     </div>
 
                     <!-- Panel 2: Evaluasi Waktu Pengiriman & SLA -->
+                    @php
+                        $evalSelesai = $shipment->evaluasi_sla ?? null;
+                        $hariLewatEtaSelesai = (int) ($evalSelesai['hari_terlambat_eta'] ?? 0);
+                    @endphp
                     <div class="bg-white rounded-xl border border-slate-200/80 shadow-sm p-6">
                         <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-slate-100">
                             <h3 class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
                                 <i class="fa-solid fa-chart-line text-blue-600"></i>
                                 Evaluasi Waktu Pengiriman (SLA Logistik)
                             </h3>
-                            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">Kinerja Logistik</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">Standar Siklus {{ $totalCycleSlaDays ?? 30 }} Hari</span>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                             <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                                <span class="text-[10px] text-slate-400 font-bold block uppercase">Keberangkatan Pabrik</span>
+                                <span class="text-[10px] text-slate-400 font-bold block uppercase">Tanggal PO Disetujui</span>
                                 <span class="font-extrabold text-slate-800 text-sm mt-1 block">
-                                    {{ \Carbon\Carbon::parse($shipment->eta_awal)->subDays(7)->translatedFormat('d M Y') }}
+                                    {{ $shipment->po?->tanggal_disetujui ? \Carbon\Carbon::parse($shipment->po->tanggal_disetujui)->translatedFormat('d M Y') : \Carbon\Carbon::parse($shipment->eta_awal)->subDays($totalCycleSlaDays ?? 30)->translatedFormat('d M Y') }}
                                 </span>
                                 <span class="text-[10px] text-slate-500">Tj. Priok, Jakarta</span>
                             </div>
                             <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
-                                <span class="text-[10px] text-slate-400 font-bold block uppercase">Target Estimasi (ETA)</span>
+                                <span class="text-[10px] text-slate-400 font-bold block uppercase">Target Estimasi (ETA Awal)</span>
                                 <span class="font-extrabold text-slate-800 text-sm mt-1 block">
                                     {{ \Carbon\Carbon::parse($shipment->eta_awal)->translatedFormat('d M Y') }}
                                 </span>
-                                <span class="text-[10px] text-slate-500">SLA 7 Hari Kalender</span>
+                                <span class="text-[10px] text-slate-500">SLA {{ $totalCycleSlaDays ?? 30 }} Hari Kalender</span>
                             </div>
                             <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
                                 <span class="text-[10px] text-slate-400 font-bold block uppercase">Aktual Selesai di Gudang</span>
                                 <span class="font-extrabold text-slate-800 text-sm mt-1 block">
                                     {{ \Carbon\Carbon::parse($tanggalSelesai)->translatedFormat('d M Y') }}
                                 </span>
-                                <span class="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                                    <i class="fa-solid fa-circle-check"></i> Selesai Tuntas
-                                </span>
+                                @if($hariLewatEtaSelesai > 0)
+                                    <span class="text-[10px] text-red-600 font-bold flex items-center gap-1">
+                                        <i class="fa-solid fa-triangle-exclamation"></i> Terlambat +{{ $hariLewatEtaSelesai }} hari dari ETA
+                                    </span>
+                                @else
+                                    <span class="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
+                                        <i class="fa-solid fa-circle-check"></i> Tepat Waktu (Sesuai ETA)
+                                    </span>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -560,9 +570,9 @@
                                     </div>
                                     <span class="text-[10px] text-slate-400 block mt-0.5">
                                         @if($isStage7)
-                                            Konfirmasi Penerimaan oleh Gudang Distributor
+                                            Konfirmasi Penerimaan Distributor &middot; SLA {{ $slaConfig[$sNum]['sla_hari'] ?? 3 }} hr
                                         @else
-                                            Tahap ke-{{ $sNum }} pengiriman
+                                            Tahap ke-{{ $sNum }} &middot; SLA maks {{ $slaConfig[$sNum]['sla_hari'] ?? '-' }} hari
                                         @endif
                                     </span>
                                 </div>
@@ -595,23 +605,31 @@
                         @endif
                     </div>
 
-                    <!-- Langkah 3: Input Tanggal & Waktu -->
+                    <!-- Langkah 3: Input Tanggal & Waktu + Revisi ETA -->
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">
                             <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-800 text-white text-[9px] mr-1.5">3</span>
-                            Input Tanggal dan Waktu Kejadian
+                            Input Tanggal, Waktu Kejadian &amp; Revisi ETA
                         </label>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                                <input type="date" name="tanggal_pembaruan" value="{{ date('Y-m-d') }}" required
+                                <span class="text-[10px] font-semibold text-slate-500 block mb-1">Tanggal Kejadian</span>
+                                <input type="date" name="tanggal_pembaruan" value="{{ old('tanggal_pembaruan', date('Y-m-d')) }}" required
                                        class="w-full text-xs rounded-xl border-slate-300 py-2.5 px-3 focus:ring-red-500 focus:border-red-500 font-medium">
                             </div>
                             <div>
-                                <input type="time" name="waktu_pembaruan" value="{{ date('H:i') }}" required
+                                <span class="text-[10px] font-semibold text-slate-500 block mb-1">Waktu (WIB)</span>
+                                <input type="time" name="waktu_pembaruan" value="{{ old('waktu_pembaruan', date('H:i')) }}" required
+                                       class="w-full text-xs rounded-xl border-slate-300 py-2.5 px-3 focus:ring-red-500 focus:border-red-500 font-medium">
+                            </div>
+                            <div>
+                                <span class="text-[10px] font-semibold text-slate-500 block mb-1">Revisi ETA Terkini (Opsional)</span>
+                                <input type="date" name="eta_terkini" value="{{ old('eta_terkini', \Carbon\Carbon::parse($shipment->eta_terkini)->format('Y-m-d')) }}"
+                                       min="{{ \Carbon\Carbon::parse($shipment->eta_awal)->format('Y-m-d') }}"
                                        class="w-full text-xs rounded-xl border-slate-300 py-2.5 px-3 focus:ring-red-500 focus:border-red-500 font-medium">
                             </div>
                         </div>
-                        <p class="text-[10px] text-slate-400 mt-1">Isi sesuai waktu kejadian sebenarnya di lapangan, bukan waktu saat input.</p>
+                        <p class="text-[10px] text-slate-400 mt-1">Isi sesuai waktu kejadian sebenarnya. Jika tanggal kejadian melewati ETA atau SLA tahap, status otomatis ditandai <strong>Terlambat</strong>.</p>
                     </div>
 
                     <!-- Langkah 4: Tambahkan Catatan -->
