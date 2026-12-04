@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminPortalController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\EPO\DistributorEPOController;
 use App\Http\Controllers\EPO\LogistikEPOController;
 use App\Http\Controllers\Klaim\DistributorKlaimController;
@@ -16,6 +17,13 @@ use Illuminate\Support\Facades\Route;
 // ==================== AUTENTIKASI ====================
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
+
+Route::middleware('guest')->controller(PasswordResetController::class)->group(function () {
+    Route::get('/forgot-password', 'showLinkRequestForm')->name('password.request');
+    Route::post('/forgot-password', 'sendResetLinkEmail')->name('password.email');
+    Route::get('/reset-password/{token}', 'showResetForm')->name('password.reset');
+    Route::post('/reset-password', 'reset')->name('password.update');
+});
 
 Route::redirect('/', '/login');
 
