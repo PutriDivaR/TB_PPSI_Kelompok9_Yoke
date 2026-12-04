@@ -17,6 +17,7 @@ use App\Models\Produk;
 use App\Models\PurchaseOrder;
 use App\Models\TahunFiskal;
 use App\Models\Wilayah;
+use App\Support\PasswordPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -59,11 +60,11 @@ class AdminController extends Controller
         $values = $request->validate([
             'nama' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email:rfc', 'max:254', 'unique:pengguna,email'],
-            'kata_sandi' => ['required', 'string', 'min:10', 'max:255'],
+            'kata_sandi' => ['required', 'string', PasswordPolicy::rule()],
             'id_peran' => ['required', 'integer', 'exists:peran,id_peran'],
             'status_aktif' => ['sometimes', 'boolean'],
             'id_distributor' => ['nullable', 'integer', 'exists:distributor,id_distributor', 'unique:pengguna,id_distributor'],
-        ]);
+        ], PasswordPolicy::messages('kata_sandi', 'Kata sandi'));
         $values['status_aktif'] ??= true;
         $role = Peran::query()->findOrFail($values['id_peran']);
         $distributorRole = mb_strtolower($role->nama_peran) === 'distributor';
@@ -86,11 +87,11 @@ class AdminController extends Controller
         $values = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:150'],
             'email' => ['sometimes', 'required', 'email:rfc', 'max:254', Rule::unique('pengguna', 'email')->ignore($user->id_pengguna, 'id_pengguna')],
-            'kata_sandi' => ['sometimes', 'required', 'string', 'min:10', 'max:255'],
+            'kata_sandi' => ['sometimes', 'required', 'string', PasswordPolicy::rule()],
             'id_peran' => ['sometimes', 'required', 'integer', 'exists:peran,id_peran'],
             'status_aktif' => ['sometimes', 'required', 'boolean'],
             'id_distributor' => ['sometimes', 'nullable', 'integer', 'exists:distributor,id_distributor', Rule::unique('pengguna', 'id_distributor')->ignore($user->id_pengguna, 'id_pengguna')],
-        ]);
+        ], PasswordPolicy::messages('kata_sandi', 'Kata sandi'));
         $role = isset($values['id_peran']) ? Peran::query()->findOrFail($values['id_peran']) : $user->peran;
         $distributorId = array_key_exists('id_distributor', $values) ? $values['id_distributor'] : $user->id_distributor;
         $distributorRole = mb_strtolower($role->nama_peran) === 'distributor';

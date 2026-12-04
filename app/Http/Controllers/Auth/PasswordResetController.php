@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\LogAktivitas;
 use App\Models\Pengguna;
+use App\Support\PasswordPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,6 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Testing\Fakes\MailFake;
 use Illuminate\Support\Testing\Fakes\NotificationFake;
-use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\View\View;
 
 class PasswordResetController extends Controller
@@ -127,18 +127,13 @@ class PasswordResetController extends Controller
                 'required',
                 'string',
                 'confirmed',
-                PasswordRule::min(8)->letters()->mixedCase()->numbers(),
+                PasswordPolicy::rule(),
             ],
         ], [
             'token.required' => 'Token reset kata sandi tidak ditemukan.',
             'email.required' => 'Alamat email wajib diisi.',
             'email.email' => 'Format alamat email tidak valid.',
-            'password.required' => 'Kata sandi baru wajib diisi.',
-            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok dengan kata sandi baru.',
-            'password.min' => 'Kata sandi baru minimal harus 8 karakter.',
-            'password.letters' => 'Kata sandi baru harus mengandung huruf.',
-            'password.mixed' => 'Kata sandi baru harus mengandung kombinasi huruf besar dan huruf kecil.',
-            'password.numbers' => 'Kata sandi baru harus mengandung minimal satu angka.',
+            ...PasswordPolicy::messages('password', 'Kata sandi baru'),
         ]);
 
         $email = strtolower(trim($validated['email']));

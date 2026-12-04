@@ -13,6 +13,7 @@ use App\Models\PurchaseOrder;
 use App\Models\SellOut;
 use App\Models\TahunFiskal;
 use App\Services\TahunFiskalService;
+use App\Support\PasswordPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -162,13 +163,13 @@ class AdminPortalTest extends TestCase
             'email' => 'distributor-baru@example.test',
             'peran' => 'Distributor',
             'id_distributor' => $company->id_distributor,
-            'kata_sandi' => 'rahasia123',
+            'kata_sandi' => 'Rahasia123',
         ])->assertRedirect(route('admin.pengguna'))
             ->assertSessionHas('success');
 
         $user = Pengguna::query()->where('email', 'distributor-baru@example.test')->firstOrFail();
         $this->assertSame($company->id_distributor, $user->id_distributor);
-        $this->assertTrue(Hash::check('rahasia123', $user->kata_sandi));
+        $this->assertTrue(Hash::check('Rahasia123', $user->kata_sandi));
         $this->assertDatabaseHas('log_aktivitas', [
             'id_pengguna' => $admin->id_pengguna,
             'modul' => 'Kelola Pengguna',
@@ -235,8 +236,8 @@ class AdminPortalTest extends TestCase
             'mode' => 'ganti_pemegang',
             'nama' => 'Pemegang Baru',
             'email' => 'pemegang-baru@example.test',
-            'kata_sandi' => 'password-baru-123',
-            'kata_sandi_confirmation' => 'password-baru-123',
+            'kata_sandi' => 'PasswordBaru123',
+            'kata_sandi_confirmation' => 'PasswordBaru123',
         ])->assertRedirect(route('admin.pengguna'))
             ->assertSessionHas('success');
 
@@ -248,7 +249,7 @@ class AdminPortalTest extends TestCase
         $this->assertModelExists($oldAccount);
         $this->assertSame($company->id_distributor, $newAccount->id_distributor);
         $this->assertTrue($newAccount->status_aktif);
-        $this->assertTrue(Hash::check('password-baru-123', $newAccount->kata_sandi));
+        $this->assertTrue(Hash::check('PasswordBaru123', $newAccount->kata_sandi));
         $this->assertDatabaseHas('log_aktivitas', [
             'id_log' => $oldActivity->id_log,
             'id_pengguna' => $oldAccount->id_pengguna,
@@ -286,8 +287,8 @@ class AdminPortalTest extends TestCase
             'mode' => 'ganti_pemegang',
             'nama' => 'Pengguna Baru',
             'email' => 'pengguna-baru@example.test',
-            'kata_sandi' => 'password-baru-123',
-            'kata_sandi_confirmation' => 'password-baru-123',
+            'kata_sandi' => 'PasswordBaru123',
+            'kata_sandi_confirmation' => 'PasswordBaru123',
         ])
             ->assertRedirect(route('admin.pengguna'))
             ->assertSessionHas('error', 'Akun ini tidak dapat diperbarui dengan pilihan tersebut.');
@@ -310,8 +311,8 @@ class AdminPortalTest extends TestCase
                 'mode' => 'ganti_pemegang',
                 'nama' => 'Pemegang Baru',
                 'email' => $admin->email,
-                'kata_sandi' => 'password-baru-123',
-                'kata_sandi_confirmation' => 'password-baru-123',
+                'kata_sandi' => 'PasswordBaru123',
+                'kata_sandi_confirmation' => 'PasswordBaru123',
             ])->assertRedirect(route('admin.pengguna.edit', $oldAccount))
             ->assertSessionHasErrors('email');
 
@@ -659,6 +660,61 @@ class AdminPortalTest extends TestCase
         } finally {
             $this->travelBack();
         }
+    }
+
+    public function test_unified_password_policy_is_enforced_across_admin_profile_and_api_endpoints(): void
+    {
+        $admin = $this->buatPengguna('Admin');
+        $samRole = Peran::factory()->create(['nama_peran' => 'SAM']);
+
+        // 1. Admin tambah pengguna: sandi lemah ditolak, kosong pakai default kuat
+        $this->from(route('admin.pengguna'))
+            ->actingAs($admin)
+            ->post(route('admin.pengguna.store'), [
+                'nama' => 'User Lemah',
+                'email' => 'lemah@example.test',
+                'peran' => 'SAM',
+                'kata_sandi' => 'lemah12',
+            ])->assertSessionHasErrors('kata_sandi');
+
+        $this->post(route('admin.pengguna.store'), [
+            'nama' => 'User Default',
+            'email' => 'default@example.test',
+            'peran' => 'SAM',
+        ])->assertRedirect(route('admin.pengguna'));
+
+        $defaultUser = Pengguna::query()->where('email', 'default@example.test')->firstOrFail();
+        $this->assertTrue(Hash::check(PasswordPolicy::DEFAULT_USER_PASSWORD, $defaultUser->kata_sandi));
+
+        // 2. Profil pengguna: sandi lemah ditolak, sandi sesuai kebijakan diterima
+        $this->from(route('admin.ringkasan'))
+            ->post(route('profil.update'), [
+                'nama' => $admin->nama,
+                'kata_sandi' => 'abcd1234',
+                'kata_sandi_confirmation' => 'abcd1234',
+            ])->assertSessionHasErrors('kata_sandi');
+
+        $this->post(route('profil.update'), [
+            'nama' => $admin->nama,
+            'kata_sandi' => 'ProfilKuat2026',
+            'kata_sandi_confirmation' => 'ProfilKuat2026',
+        ])->assertSessionHas('success');
+        $this->assertTrue(Hash::check('ProfilKuat2026', $admin->fresh()->kata_sandi));
+
+        // 3. API Admin users: mengikuti kebijakan yang sama (8+ karakter, huruf besar/kecil, angka)
+        $this->postJson('/api/v1/admin/users', [
+            'nama' => 'Api Lemah',
+            'email' => 'apilemah@example.test',
+            'kata_sandi' => 'semuakecil123',
+            'id_peran' => $samRole->id_peran,
+        ])->assertUnprocessable()->assertJsonValidationErrors('kata_sandi');
+
+        $this->postJson('/api/v1/admin/users', [
+            'nama' => 'Api Kuat',
+            'email' => 'apikuat@example.test',
+            'kata_sandi' => 'ApiKuat1',
+            'id_peran' => $samRole->id_peran,
+        ])->assertCreated();
     }
 
     /**
