@@ -30,9 +30,9 @@
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Klaim Menunggu Verifikasi</p><i class="fa-solid fa-hourglass-half text-amber-500"></i></div>
+            <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Menunggu Hitung Bersama</p><i class="fa-solid fa-hourglass-half text-amber-500"></i></div>
             <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ number_format($stats['menunggu_verifikasi'], 0, ',', '.') }} <span class="text-xs text-slate-500">Klaim</span></p>
-            <p class="text-[10px] text-slate-500">Menunggu pemeriksaan fisik oleh SAM</p>
+            <p class="text-[10px] text-slate-500">Menunggu kunjungan SAM ke gudang</p>
         </div>
         <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
             <div class="flex justify-between"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Sisa Waktu Penyortiran</p><i class="fa-solid fa-stopwatch text-red-500"></i></div>
@@ -41,9 +41,9 @@
                 <p class="text-[10px] text-slate-500">Tidak ada kedatangan yang belum diklaim</p>
             @else
                 @if ($stats['sisa_hari_sortir'] >= 0)
-                    <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ number_format($stats['sisa_hari_sortir'], 0, ',', '.') }} <span class="text-xs text-slate-500">Hari</span></p>
+                    <p class="mt-2 text-3xl font-extrabold text-slate-900">{{ number_format($stats['sisa_hari_sortir'], 0, ',', '.') }} <span class="text-xs text-slate-500">Hari kerja</span></p>
                 @else
-                    <p class="mt-2 text-3xl font-extrabold text-red-600">Lewat <span class="text-xs text-slate-500">{{ number_format(abs($stats['sisa_hari_sortir']), 0, ',', '.') }} hari</span></p>
+                    <p class="mt-2 text-3xl font-extrabold text-red-600">Lewat <span class="text-xs text-slate-500">{{ number_format(abs($stats['sisa_hari_sortir']), 0, ',', '.') }} hari kerja</span></p>
                 @endif
                 <p class="text-[10px] text-slate-500">{{ $kedatanganTerakhir->pengiriman->nomor_kontainer }} &middot; batas {{ $tanggalEpo($batasPenyortiran, 'd M Y') }}</p>
             @endif
@@ -66,24 +66,27 @@
             <div class="rounded-lg border border-slate-200 p-4">
                 <div class="flex items-center gap-3">
                     <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center"><i class="fa-solid fa-building"></i></span>
-                    <p class="font-bold text-slate-900">Ditanggung Perusahaan</p>
+                    <p class="font-bold text-slate-900">Diklaim ke Perusahaan</p>
                 </div>
                 <ul class="mt-3 space-y-2 text-sm text-slate-600">
-                    <li class="flex gap-3"><i class="fa-solid fa-truck-fast w-4 mt-0.5 text-slate-400"></i><span>Kerusakan selama Barang Dalam Perjalanan</span></li>
+                    <li class="flex gap-3"><i class="fa-solid fa-truck-fast w-4 mt-0.5 text-slate-400"></i><span>Kerusakan selama Barang Dalam Perjalanan yang tidak layak jual setelah sortir</span></li>
                     <li class="flex gap-3"><i class="fa-solid fa-file-invoice w-4 mt-0.5 text-slate-400"></i><span>Barang kurang terhadap invoice</span></li>
+                    <li class="flex gap-3"><i class="fa-solid fa-money-bill-transfer w-4 mt-0.5 text-slate-400"></i><span>Diselesaikan sebagai potongan piutang distributor</span></li>
                 </ul>
             </div>
             <div class="rounded-lg border border-slate-200 p-4">
                 <div class="flex items-center gap-3">
                     <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center"><i class="fa-solid fa-warehouse"></i></span>
-                    <p class="font-bold text-slate-900">Ditanggung Distributor</p>
+                    <p class="font-bold text-slate-900">Tidak Diklaim (Tanggungan Distributor)</p>
                 </div>
                 <ul class="mt-3 space-y-2 text-sm text-slate-600">
-                    <li class="flex gap-3"><i class="fa-solid fa-box-open w-4 mt-0.5 text-slate-400"></i><span>Kerusakan akibat penyimpanan gudang</span></li>
-                    <li class="flex gap-3"><i class="fa-solid fa-calendar-xmark w-4 mt-0.5 text-slate-400"></i><span>Retur kedaluwarsa dari toko</span></li>
+                    <li class="flex gap-3"><i class="fa-solid fa-box-open w-4 mt-0.5 text-slate-400"></i><span>Kerusakan penyimpanan gudang dan selisih stok</span></li>
+                    <li class="flex gap-3"><i class="fa-solid fa-calendar-xmark w-4 mt-0.5 text-slate-400"></i><span>Retur kedaluwarsa dari toko, sudah ditanggung margin 1% bad stock</span></li>
+                    <li class="flex gap-3"><i class="fa-solid fa-boxes-packing w-4 mt-0.5 text-slate-400"></i><span>Barang yang masih layak jual dan dikemas ulang</span></li>
                 </ul>
             </div>
         </div>
+        <p class="mt-4 text-xs text-slate-500"><i class="fa-solid fa-stopwatch mr-1"></i>Sortir dan pengajuan hasil hitung paling lambat {{ \App\Services\KlaimService::HARI_KERJA_SORTIR }} hari kerja sejak barang diterima.</p>
     </div>
 
     <div class="bg-white rounded-xl border border-slate-200 shadow-sm">

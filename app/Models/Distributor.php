@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\DistributorFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -29,6 +30,13 @@ class Distributor extends YokeModel
     public function wilayah(): BelongsTo
     {
         return $this->belongsTo(Wilayah::class, 'id_wilayah', 'id_wilayah');
+    }
+
+    public function scopeInSamArea(Builder $query): Builder
+    {
+        // SAM accounts currently share the Sumatera Barat assignment.
+        return $query->whereHas('wilayah', fn (Builder $region) => $region
+            ->whereIn('nama_wilayah', ['Sumatera Barat', 'Sumbar']));
     }
 
     public function penggunaRecord(): HasOne

@@ -48,7 +48,9 @@ Route::middleware(['auth', 'active'])->group(function () {
 
         Route::get('/tahun-fiskal', 'tahunFiskal')->name('tahun-fiskal');
         Route::post('/tahun-fiskal', 'storeTahunFiskal')->name('tahun-fiskal.store');
+        Route::put('/tahun-fiskal/{tahunFiskal}/target', 'updateTargetTahunFiskal')->name('tahun-fiskal.update-target');
         Route::post('/tahun-fiskal/{tahunFiskal}/aktifkan', 'activateTahunFiskal')->name('tahun-fiskal.activate');
+        Route::delete('/tahun-fiskal/{tahunFiskal}', 'deleteTahunFiskal')->name('tahun-fiskal.delete');
 
         Route::get('/log-aktivitas', 'logAktivitas')->name('log-aktivitas');
     });
@@ -100,6 +102,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('/foto/{foto}', 'foto')->whereNumber('foto')->name('foto');
             Route::get('/bak/{klaim}', 'bak')->whereNumber('klaim')->name('bak');
             Route::get('/bak/{klaim}/tanda-tangan', 'tandaTangan')->whereNumber('klaim')->name('tanda-tangan');
+            Route::get('/good-return/{klaim}', 'goodReturn')->whereNumber('klaim')->name('good-return');
+            Route::get('/write-off/{klaim}', 'writeOff')->whereNumber('klaim')->name('write-off');
         });
 
         Route::prefix('distributor')->name('distributor.')->controller(DistributorKlaimController::class)->middleware('role:distributor')->group(function () {
@@ -117,6 +121,8 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('/verifikasi/{klaim}/kembalikan', 'kembalikan')->whereNumber('klaim')->name('kembalikan')->defaults('role', 'sam');
             Route::get('/pengesahan/{klaim}', 'pengesahan')->whereNumber('klaim')->name('pengesahan')->defaults('role', 'sam');
             Route::post('/pengesahan/{klaim}', 'sahkan')->whereNumber('klaim')->name('sahkan')->defaults('role', 'sam');
+            Route::get('/pemusnahan/{klaim}', 'pemusnahan')->whereNumber('klaim')->name('pemusnahan')->defaults('role', 'sam');
+            Route::post('/pemusnahan/{klaim}', 'simpanPemusnahan')->whereNumber('klaim')->name('simpan-pemusnahan')->defaults('role', 'sam');
         });
 
         Route::prefix('logistik')->name('logistik.')->controller(LogistikKlaimController::class)->middleware('role:logistik pusat')->group(function () {

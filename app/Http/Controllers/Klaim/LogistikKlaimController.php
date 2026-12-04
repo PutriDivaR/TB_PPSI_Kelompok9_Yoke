@@ -36,6 +36,7 @@ class LogistikKlaimController extends Controller implements HasMiddleware
             ->with([
                 'penerimaan.pengiriman.po.forecast.distributor.wilayah',
                 'detailKlaimRecords.detailPenerimaan.detailPengiriman.detailPo.produk',
+                'detailKlaimRecords.fotoBuktiRecords',
                 'beritaAcaraKerusakanRecord.pengesah',
             ])
             ->get()->sortBy(fn (Klaim $klaim) => $klaim->beritaAcaraKerusakanRecord?->tanggal_pengesahan)->values()
@@ -63,7 +64,7 @@ class LogistikKlaimController extends Controller implements HasMiddleware
         $nilai = $request->validate([
             'bentuk_penyelesaian' => ['required', Rule::in(KlaimService::BENTUK_PENYELESAIAN)],
             'catatan' => ['nullable', 'string', 'max:1000'],
-        ], ['bentuk_penyelesaian.required' => 'Pilih bentuk penyelesaian klaim.']);
+        ], ['bentuk_penyelesaian.required' => 'Bentuk penyelesaian klaim wajib diisi.']);
         $this->klaimService->selesaikan($klaim, $nilai['bentuk_penyelesaian'], $nilai['catatan'] ?? null, $this->logistikAktif());
 
         return redirect()->route('klaim.logistik.proses')->with('success', KlaimService::kodeKlaim($klaim).' ditandai selesai.');
@@ -95,7 +96,15 @@ class LogistikKlaimController extends Controller implements HasMiddleware
             'tanggal_tiba' => $klaim->penerimaan->tanggal_terima,
             'tanggal_disahkan' => $bak?->tanggal_pengesahan,
             'pengesah' => $bak?->pengesah?->nama ?? '-',
-            'url_bak' => $bak ? route('klaim.bak', $klaim) : null,
+            'penandatangan_distributor' => $bak?->nama_penandatangan_distributor ?? '-',
+            'dokumen' => $bak ? [
+                'Stock Take Form' => route('klaim.bak', $klaim),
+                'Good Return Advance' => route('klaim.good-return', $klaim),
+                'Stock Disposal Write-off' => route('klaim.write-off', $klaim),
+            ] : [],
+            'foto_pemusnahan' => $klaim->detailKlaimRecords->flatMap->fotoBuktiRecords
+                ->where('sumber', KlaimService::SUMBER_PEMUSNAHAN)->map(fn ($foto) => route('klaim.foto', $foto))->values()->all(),
+            'nilai_potongan' => KlaimService::nilaiWriteOff($klaim),
             'baris' => $klaim->detailKlaimRecords->map(fn (DetailKlaim $detail) => [
                 'produk' => $detail->detailPenerimaan->detailPengiriman->detailPo->produk->nama_produk,
                 'jenis' => $detail->jenis_kerusakan,
@@ -107,11 +116,11 @@ class LogistikKlaimController extends Controller implements HasMiddleware
         ];
     }
 
+    /** Petugas Logistik Pusat yang sedang login; dia yang tercatat sebagai pelaku di log aktivitas. */
     private function logistikAktif(): Pengguna
     {
-        $pengguna = Pengguna::query()->where('status_aktif', true)
-            ->whereHas('peran', fn ($query) => $query->where('nama_peran', 'Logistik Pusat'))->orderBy('id_pengguna')->first();
-        abort_unless($pengguna, 422, 'Belum ada pengguna aktif berperan Logistik Pusat.');
+        $pengguna = auth()->user();
+        abort_unless($pengguna instanceof Pengguna, 403);
 
         return $pengguna;
     }

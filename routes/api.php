@@ -94,6 +94,8 @@ Route::middleware('web')->prefix('v1')->name('api.v1.')->group(function (): void
                 ->middleware('role:sam')->whereNumber('claim')->name('visit');
             Route::post('/{claim}/verification', [ClaimController::class, 'verify'])
                 ->middleware('role:sam')->whereNumber('claim')->name('verify');
+            Route::post('/{claim}/disposal', [ClaimController::class, 'disposal'])
+                ->middleware('role:sam')->whereNumber('claim')->name('disposal');
             Route::post('/{claim}/return', [ClaimController::class, 'returnToDistributor'])
                 ->middleware('role:sam')->whereNumber('claim')->name('return');
             Route::post('/{claim}/resolution', [ClaimController::class, 'resolve'])

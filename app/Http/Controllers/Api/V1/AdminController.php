@@ -107,7 +107,9 @@ class AdminController extends Controller
         $request->validate(['per_page' => ['nullable', 'integer', 'min:1', 'max:100']]);
 
         return DistributorResource::collection(
-            Distributor::query()->with('wilayah')->orderBy('nama')->paginate(max(1, min($request->integer('per_page', 50), 100)))
+            Distributor::query()->with('wilayah')
+                ->when(mb_strtolower(trim((string) $request->user()->peran?->nama_peran)) === 'sam', fn ($query) => $query->inSamArea())
+                ->orderBy('nama')->paginate(max(1, min($request->integer('per_page', 50), 100)))
         )->response();
     }
 
@@ -196,7 +198,26 @@ class AdminController extends Controller
 
     public function fiscalYears(): JsonResponse
     {
-        return response()->json(['data' => TahunFiskal::query()->orderByDesc('tanggal_mulai')->get()]);
+        $years = TahunFiskal::query()->orderByDesc('tanggal_mulai')->get()->map(function (TahunFiskal $year) {
+            $s1 = $year->semesterSatuRentang();
+            $s2 = $year->semesterDuaRentang();
+
+            return [
+                'id_tahun_fiskal' => $year->id_tahun_fiskal,
+                'tanggal_mulai' => $year->tanggal_mulai->format('Y-m-d'),
+                'tanggal_selesai' => $year->tanggal_selesai->format('Y-m-d'),
+                'status' => $year->status,
+                'target_tahunan' => $year->target_tahunan,
+                'persen_seasonal' => $year->persen_seasonal,
+                'label' => $year->label,
+                'semester_1_mulai' => $s1['mulai']->format('Y-m-d'),
+                'semester_1_selesai' => $s1['selesai']->format('Y-m-d'),
+                'semester_2_mulai' => $s2['mulai']->format('Y-m-d'),
+                'semester_2_selesai' => $s2['selesai']->format('Y-m-d'),
+            ];
+        });
+
+        return response()->json(['data' => $years]);
     }
 
     public function storeFiscalYear(Request $request): JsonResponse
@@ -205,28 +226,75 @@ class AdminController extends Controller
             'tanggal_mulai' => ['required', 'date_format:Y-m-d'],
             'tanggal_selesai' => ['required', 'date_format:Y-m-d', 'after_or_equal:tanggal_mulai'],
             'status' => ['nullable', 'string', 'max:40'],
+            'target_tahunan' => ['nullable', 'integer', 'min:1', 'max:99999999'],
+            'persen_seasonal' => ['nullable', 'integer', 'min:1', 'max:99'],
         ]);
         abort_if(TahunFiskal::query()->whereDate('tanggal_mulai', '<=', $values['tanggal_selesai'])
             ->whereDate('tanggal_selesai', '>=', $values['tanggal_mulai'])->exists(), 422, 'Rentang tahun fiskal bertumpang tindih dengan data yang ada.');
 
-        return response()->json(['data' => TahunFiskal::query()->create($values)], 201);
+        $status = $values['status'] ?? TahunFiskal::STATUS_DRAF;
+        if ($status === TahunFiskal::STATUS_AKTIF) {
+            abort_if($values['tanggal_mulai'] > now()->format('Y-m-d'), 422, 'Periode baru tidak dapat diaktifkan sebelum tanggal mulainya.');
+        }
+
+        $created = DB::transaction(function () use ($request, $values, $status) {
+            if ($status === TahunFiskal::STATUS_AKTIF) {
+                TahunFiskal::query()->where('status', TahunFiskal::STATUS_AKTIF)->update(['status' => TahunFiskal::STATUS_SELESAI]);
+            }
+
+            $fiscalYear = TahunFiskal::query()->create([
+                ...$values,
+                'status' => $status,
+            ]);
+            $this->recordActivity((int) $request->user()->id_pengguna, 'Tahun Fiskal', 'Tambah');
+
+            return $fiscalYear;
+        });
+
+        return response()->json(['data' => $created], 201);
     }
 
     public function updateFiscalYear(Request $request, int $id): JsonResponse
     {
         $year = TahunFiskal::query()->findOrFail($id);
+        abort_if(
+            $year->status === TahunFiskal::STATUS_SELESAI,
+            422,
+            'Tahun fiskal yang sudah berstatus Selesai (tutup buku) tidak dapat diubah.'
+        );
         $values = $request->validate([
             'tanggal_mulai' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'tanggal_selesai' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'status' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'target_tahunan' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:99999999'],
+            'persen_seasonal' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:99'],
         ]);
         $start = $values['tanggal_mulai'] ?? $year->tanggal_mulai->format('Y-m-d');
         $end = $values['tanggal_selesai'] ?? $year->tanggal_selesai->format('Y-m-d');
         abort_if($end < $start, 422, 'Tanggal akhir harus sama atau setelah tanggal mulai.');
+        abort_if(
+            ($start !== $year->tanggal_mulai->format('Y-m-d') || $end !== $year->tanggal_selesai->format('Y-m-d'))
+            && $year->forecastRecords()->exists(),
+            422,
+            'Rentang tanggal tahun fiskal yang sudah dipakai transaksi tidak dapat diubah.'
+        );
         abort_if(TahunFiskal::query()->where('id_tahun_fiskal', '!=', $year->id_tahun_fiskal)
             ->whereDate('tanggal_mulai', '<=', $end)->whereDate('tanggal_selesai', '>=', $start)->exists(),
             422, 'Rentang tahun fiskal bertumpang tindih dengan data yang ada.');
-        $year->fill($values)->save();
+
+        if (($values['status'] ?? null) === TahunFiskal::STATUS_AKTIF) {
+            abort_if($start > now()->format('Y-m-d'), 422, 'Periode belum dapat diaktifkan sebelum tanggal mulainya.');
+        }
+
+        DB::transaction(function () use ($request, $year, $values) {
+            if (($values['status'] ?? null) === TahunFiskal::STATUS_AKTIF) {
+                TahunFiskal::query()->where('id_tahun_fiskal', '!=', $year->id_tahun_fiskal)
+                    ->where('status', TahunFiskal::STATUS_AKTIF)
+                    ->update(['status' => TahunFiskal::STATUS_SELESAI]);
+            }
+            $year->fill($values)->save();
+            $this->recordActivity((int) $request->user()->id_pengguna, 'Tahun Fiskal', 'Ubah');
+        });
 
         return response()->json(['data' => $year->refresh()]);
     }

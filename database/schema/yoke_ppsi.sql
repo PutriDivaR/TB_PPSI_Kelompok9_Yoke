@@ -38,8 +38,12 @@ CREATE TABLE `tahun_fiskal` (
   `tanggal_mulai` DATE NOT NULL,
   `tanggal_selesai` DATE NOT NULL,
   `status` VARCHAR(40) NULL,
+  `target_tahunan` INT NULL,
+  `persen_seasonal` INT NULL,
   PRIMARY KEY (`id_tahun_fiskal`),
-  CONSTRAINT `ck_tahun_fiskal_1` CHECK (tanggal_selesai >= tanggal_mulai)
+  CONSTRAINT `ck_tahun_fiskal_1` CHECK (tanggal_selesai >= tanggal_mulai),
+  CONSTRAINT `ck_tahun_fiskal_2` CHECK (target_tahunan IS NULL OR target_tahunan > 0),
+  CONSTRAINT `ck_tahun_fiskal_3` CHECK (persen_seasonal IS NULL OR (persen_seasonal >= 1 AND persen_seasonal <= 99))
 ) ENGINE=InnoDB;
 
 CREATE TABLE `distributor` (
@@ -253,6 +257,7 @@ CREATE TABLE `detail_penerimaan` (
   CONSTRAINT `ck_detail_penerimaan_2` CHECK (jumlah_baik >= 0 AND jumlah_baik <= jumlah_diterima)
 ) ENGINE=InnoDB;
 
+-- Padanan Stock Take Form: ditandatangani Sales Area Manager (id_pengesah) dan perwakilan distributor.
 CREATE TABLE `berita_acara_kerusakan` (
   `id_bak` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `id_klaim` BIGINT UNSIGNED NOT NULL,
@@ -261,6 +266,8 @@ CREATE TABLE `berita_acara_kerusakan` (
   `tanggal_pengesahan` DATETIME NOT NULL,
   `tanda_tangan_digital` VARCHAR(255) NOT NULL,
   `status` VARCHAR(40) NOT NULL,
+  `nama_penandatangan_distributor` VARCHAR(150) NULL,
+  `tanda_tangan_distributor` VARCHAR(255) NULL,
   PRIMARY KEY (`id_bak`),
   CONSTRAINT `uq_berita_acara_kerusakan_id_klaim` UNIQUE (`id_klaim`),
   CONSTRAINT `uq_berita_acara_kerusakan_nomor_bak` UNIQUE (`nomor_bak`),

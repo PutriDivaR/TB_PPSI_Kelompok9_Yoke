@@ -1,7 +1,7 @@
 -- =====================================================================
 -- DATA DUMMY MODUL KLAIM & RETUR  |  Database: yoke_ppsi  |  MySQL 8.x
 -- Syarat: data_dummy_epo.txt sudah diimpor dan patch skema
---         database/schema/patch_2026_11_klaim.sql sudah dijalankan.
+--         database/schema/patch_2026_11_klaim.sql serta patch_2026_12_klaim.sql sudah dijalankan.
 --         Tabel pengiriman, penerimaan_barang, dan klaim masih kosong.
 -- Cara pakai: mysql -u root yoke_ppsi < data_dummy_klaim.txt
 --
@@ -11,12 +11,12 @@
 --     PT Minang Niaga Jaya  : SEGU 2240718 (tiba 20 Nov)
 --     PT Tirta Niaga Mandiri: TEMU 6038214 (tiba 14 Nov)
 --   KLM-00001 Minang  MRKU 4821937 : Menunggu Verifikasi SAM (jadwal 25 Nov)
---   KLM-00002 Minang  TCNU 7702154 : Diteruskan ke Logistik, BAK-00001
+--   KLM-00002 Minang  TCNU 7702154 : Diteruskan ke Logistik, STF-00001
 --   KLM-00003 Tirta   BMOU 2871450 : Menunggu Verifikasi SAM (jadwal 24 Nov)
---   KLM-00004 Tirta   CAIU 7340195 : Selesai (Ganti Rugi), BAK-00002
+--   KLM-00004 Tirta   CAIU 7340195 : Selesai (Potongan Piutang), STF-00002
 --   KLM-00005 Tirta   SEGU 5172093 : Dikembalikan ke distributor
--- Klaim contoh tidak memiliki foto bukti. Gambar tanda tangan BAK contoh
--- dibuat terpisah (lihat catatan di akhir file).
+-- Klaim contoh tidak memiliki foto bukti maupun foto pemusnahan. Gambar tanda tangan
+-- Stock Take Form contoh dibuat terpisah (lihat catatan di akhir file).
 -- =====================================================================
 USE yoke_ppsi;
 
@@ -62,7 +62,7 @@ INSERT INTO `klaim` (`id_klaim`, `id_penerimaan`, `tanggal_pengajuan`, `status`,
   (1, 1, '2026-11-19 10:00:00', 'Menunggu Verifikasi SAM', NULL, '2026-11-25', NULL, NULL, NULL),
   (2, 2, '2026-11-14 09:15:00', 'Diteruskan ke Logistik', NULL, '2026-11-17', NULL, NULL, NULL),
   (3, 4, '2026-11-12 15:40:00', 'Menunggu Verifikasi SAM', NULL, '2026-11-24', NULL, NULL, NULL),
-  (4, 5, '2026-11-06 11:20:00', 'Selesai', '2026-11-20 16:00:00', '2026-11-10', NULL, 'Ganti Rugi', 'Ganti rugi diproses bersama tagihan Desember.'),
+  (4, 5, '2026-11-06 11:20:00', 'Selesai', '2026-11-20 16:00:00', '2026-11-10', NULL, 'Potongan Piutang', 'Dipotong pada tagihan Desember.'),
   (5, 7, '2026-11-16 08:30:00', 'Dikembalikan', NULL, NULL, 'Foto bukti belum memperlihatkan kode produksi pada karton. Mohon unggah ulang foto yang jelas.', NULL, NULL);
 
 -- Penanggung jawab mengikuti aturan jenis kerusakan pada KlaimService::JENIS_KERUSAKAN
@@ -78,9 +78,10 @@ INSERT INTO `detail_klaim` (`id_detail_klaim`, `id_klaim`, `id_detail_penerimaan
   (9, 5, 26, 'Bocor', 36, 'Perusahaan', 'Menunggu Verifikasi', NULL, NULL);
 
 -- id_pengesah 7 = Farhan Fitrahadi (SAM) dari data_dummy_epo.txt
-INSERT INTO `berita_acara_kerusakan` (`id_bak`, `id_klaim`, `nomor_bak`, `id_pengesah`, `tanggal_pengesahan`, `tanda_tangan_digital`, `status`) VALUES
-  (1, 2, 'BAK-00001', 7, '2026-11-17 15:00:00', 'klaim/tanda-tangan/contoh-bak-00001.png', 'Disahkan'),
-  (2, 4, 'BAK-00002', 7, '2026-11-10 14:30:00', 'klaim/tanda-tangan/contoh-bak-00002.png', 'Disahkan');
+-- Tabel berita_acara_kerusakan = Stock Take Form, ditandatangani SAM dan perwakilan distributor.
+INSERT INTO `berita_acara_kerusakan` (`id_bak`, `id_klaim`, `nomor_bak`, `id_pengesah`, `tanggal_pengesahan`, `tanda_tangan_digital`, `status`, `nama_penandatangan_distributor`, `tanda_tangan_distributor`) VALUES
+  (1, 2, 'STF-00001', 7, '2026-11-17 15:00:00', 'klaim/tanda-tangan/contoh-stf-00001-sam.png', 'Disahkan', 'Andi Kepala Gudang', 'klaim/tanda-tangan/contoh-stf-00001-distributor.png'),
+  (2, 4, 'STF-00002', 7, '2026-11-10 14:30:00', 'klaim/tanda-tangan/contoh-stf-00002-sam.png', 'Disahkan', 'Yoga Pratama', 'klaim/tanda-tangan/contoh-stf-00002-distributor.png');
 
--- Catatan: gambar tanda tangan contoh tidak ikut di file SQL. Tanpa gambar, dokumen BAK
--- tetap tampil dengan keterangan "berkas tanda tangan tidak tersedia".
+-- Catatan: gambar tanda tangan contoh tidak ikut di file SQL. Tanpa gambar, dokumen klaim
+-- tetap tampil dengan keterangan "tanda tangan tidak tersedia".

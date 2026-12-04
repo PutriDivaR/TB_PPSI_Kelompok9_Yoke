@@ -10,6 +10,7 @@
      x-data="{
         kedatangan: {{ \Illuminate\Support\Js::from($kedatangan) }},
         jenis: {{ \Illuminate\Support\Js::from($jenisKerusakan) }},
+        kurang: @js($jenisKurang),
         pilihId: @js($pilihAwal),
         baris: [],
         mengirim: false,
@@ -36,7 +37,13 @@
             return Object.entries(total).filter(([id, n]) => n > (this.produkDari(id)?.maks ?? 0))
                 .map(([id, n]) => this.namaProduk(id) + ': ' + this.fmt(n) + ' karton, maksimal ' + this.fmt(this.produkDari(id)?.maks ?? 0));
         },
-        get lengkap() { return !!this.terpilih && this.baris.length > 0 && this.baris.every(b => b.produk && b.jenis && Number(b.karton) >= 1) && this.kelebihan.length === 0 }
+        get sortir() {
+            return (this.terpilih?.baris ?? []).filter(p => p.rusak > 0).map(p => {
+                const diklaim = this.baris.filter(b => b.produk === String(p.id) && b.jenis && b.jenis !== this.kurang).reduce((a, b) => a + Number(b.karton || 0), 0);
+                return { nama: p.nama, rusak: p.rusak, diklaim, layak: Math.max(0, p.rusak - diklaim) };
+            });
+        },
+        get lengkap() { return !!this.terpilih && !this.terpilih.lewat_tenggat && this.baris.length > 0 && this.baris.every(b => b.produk && b.jenis && Number(b.karton) >= 1) && this.kelebihan.length === 0 }
      }">
 
     @include('layouts.partials.flash')
@@ -44,6 +51,11 @@
     <div>
         <h1 class="text-xl font-bold text-slate-900">Formulir Pengajuan Klaim</h1>
         <p class="text-sm text-slate-500">{{ $distributor->nama }} &middot; {{ $distributor->wilayah?->nama_wilayah }}</p>
+    </div>
+
+    <div class="rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-sm px-4 py-3 flex items-start gap-3">
+        <i class="fa-solid fa-circle-info mt-0.5"></i>
+        <p>Klaim hanya untuk barang rusak dalam perjalanan atau kurang terhadap invoice. Sortir barang terlebih dahulu: barang yang masih layak jual dikemas ulang dan <span class="font-bold">tidak diklaim</span>. Retur kedaluwarsa dari toko tidak diajukan di sini. Batas pengajuan {{ $hariKerjaSortir }} hari kerja sejak barang diterima.</p>
     </div>
 
     @if ($kedatangan->isEmpty())
@@ -69,12 +81,13 @@
             <select name="id_penerimaan" x-model="pilihId" class="mt-4 w-full md:w-[28rem] px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white">
                 <option value="">Pilih kontainer...</option>
                 @foreach ($kedatangan as $k)
-                    <option value="{{ $k['id'] }}">{{ $k['nomor_kontainer'] }} &middot; {{ $k['nomor_po'] }} &middot; tiba {{ $k['tanggal_tiba'] }}{{ $k['dikembalikan'] ? ' (perlu diperbaiki)' : '' }}</option>
+                    <option value="{{ $k['id'] }}" @disabled($k['lewat_tenggat'])>{{ $k['nomor_kontainer'] }} &middot; {{ $k['nomor_po'] }} &middot; tiba {{ $k['tanggal_tiba'] }}{{ $k['dikembalikan'] ? ' (perlu diperbaiki)' : '' }}{{ $k['lewat_tenggat'] ? ' (lewat batas '.$k['batas_sortir'].')' : '' }}</option>
                 @endforeach
             </select>
 
             <template x-if="terpilih">
                 <div>
+                    <p class="mt-2 text-xs" :class="terpilih.lewat_tenggat ? 'text-red-600 font-bold' : 'text-slate-500'" x-text="(terpilih.lewat_tenggat ? 'Batas sortir sudah lewat: ' : 'Batas sortir dan pengajuan: ') + terpilih.batas_sortir"></p>
                     <div x-show="terpilih.dikembalikan" class="mt-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 flex items-start gap-3">
                         <i class="fa-solid fa-rotate-left mt-0.5"></i>
                         <p><span class="font-bold" x-text="terpilih.dikembalikan?.kode"></span> dikembalikan SAM: <span x-text="terpilih.dikembalikan?.catatan"></span> Isian lama sudah dimuat; unggah ulang foto bukti sebelum mengirim.</p>
@@ -100,9 +113,9 @@
                 <div class="flex items-center gap-3">
                     <span class="w-7 h-7 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center">2</span>
                     <div>
-                        <p class="font-bold text-slate-900">Rincian Kerusakan</p>
-                        {{-- Sementara: klaim dicatat dalam karton; satuan kaleng menunggu wawancara lanjutan. --}}
-                        <p class="text-xs text-slate-500">Satu baris untuk setiap produk dan jenis kerusakan, dalam karton. Batas per produk = barang kurang + tidak layak jual.</p>
+                        <p class="font-bold text-slate-900">Hasil Sortir: Barang Tidak Layak Jual</p>
+                        {{-- Sementara: klaim dicatat dalam karton; satuan kaleng belum dikonfirmasi narasumber. --}}
+                        <p class="text-xs text-slate-500">Isi hanya jumlah karton yang tidak layak jual setelah sortir, atau yang kurang terhadap invoice. Angka ini akan dihitung ulang bersama SAM di gudang.</p>
                     </div>
                 </div>
                 <button type="button" @click="tambah()" :disabled="!terpilih" class="text-[11px] font-semibold text-slate-600 border border-slate-200 px-3 py-1.5 rounded hover:bg-slate-50 disabled:opacity-50"><i class="fa-solid fa-plus mr-1"></i>Tambah Baris</button>
@@ -145,6 +158,29 @@
                         <tr x-show="baris.length === 0">
                             <td colspan="5" class="px-5 py-10 text-center text-slate-500">Belum ada baris kerusakan. Klik Tambah Baris untuk memulai.</td>
                         </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div x-show="sortir.length" class="mx-5 mb-5 rounded-lg border border-slate-200">
+                <p class="px-4 pt-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Ringkasan Sortir per Produk</p>
+                <table class="w-full text-xs mt-2">
+                    <thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
+                        <tr>
+                            <th class="px-4 py-2 text-left">Produk</th>
+                            <th class="px-4 py-2 text-right">Rusak saat Bongkar</th>
+                            <th class="px-4 py-2 text-right">Tidak Layak Jual (Diklaim)</th>
+                            <th class="px-4 py-2 text-right">Layak Jual (Dikemas Ulang)</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <template x-for="s in sortir" :key="s.nama">
+                            <tr>
+                                <td class="px-4 py-2 font-semibold text-slate-900" x-text="s.nama"></td>
+                                <td class="px-4 py-2 text-right" x-text="fmt(s.rusak)"></td>
+                                <td class="px-4 py-2 text-right font-semibold text-red-600" x-text="fmt(s.diklaim)"></td>
+                                <td class="px-4 py-2 text-right text-emerald-700" x-text="fmt(s.layak)"></td>
+                            </tr>
+                        </template>
                     </tbody>
                 </table>
             </div>
@@ -221,7 +257,7 @@
             <div class="flex gap-3">
                 <a href="{{ route('klaim.distributor.beranda') }}" class="px-5 py-2.5 text-sm font-semibold text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">Batal</a>
                 <button type="submit" :disabled="!lengkap || mengirim" class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed">
-                    <i class="fa-solid fa-paper-plane"></i> <span x-text="mengirim ? 'Mengirim...' : 'Kirim Klaim'">Kirim Klaim</span>
+                    <i class="fa-solid fa-paper-plane"></i> <span x-text="mengirim ? 'Mengirim...' : 'Kirim Hasil Sortir'">Kirim Hasil Sortir</span>
                 </button>
             </div>
         </div>

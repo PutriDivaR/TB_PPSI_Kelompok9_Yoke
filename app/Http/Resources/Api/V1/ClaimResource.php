@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Services\KlaimService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -53,7 +54,14 @@ class ClaimResource extends JsonResource
                 'signed_at' => $this->beritaAcaraKerusakanRecord->tanggal_pengesahan,
                 'signature_url' => route('api.v1.claims.signature', [$this->id_klaim, $this->beritaAcaraKerusakanRecord->id_bak]),
                 'approver' => $this->beritaAcaraKerusakanRecord->pengesah?->nama,
+                'distributor_signer' => $this->beritaAcaraKerusakanRecord->nama_penandatangan_distributor,
+                'distributor_signature_url' => $this->beritaAcaraKerusakanRecord->tanda_tangan_distributor
+                    ? route('api.v1.claims.signature', [$this->id_klaim, $this->beritaAcaraKerusakanRecord->id_bak, 'party' => 'distributor'])
+                    : null,
             ] : null),
+            'write_off_value' => $this->whenLoaded('detailKlaimRecords', fn () => $this->beritaAcaraKerusakanRecord
+                ? KlaimService::nilaiWriteOff($this->resource)
+                : null),
         ];
     }
 }

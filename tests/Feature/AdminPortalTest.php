@@ -2,12 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Models\DetailForecast;
 use App\Models\Distributor;
+use App\Models\Forecast;
 use App\Models\LogAktivitas;
 use App\Models\Pengguna;
 use App\Models\Peran;
 use App\Models\Produk;
+use App\Models\PurchaseOrder;
 use App\Models\SellOut;
+use App\Models\TahunFiskal;
+use App\Services\TahunFiskalService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Tests\Concerns\MembangunSkemaYoke;
@@ -138,7 +144,7 @@ class AdminPortalTest extends TestCase
         $produk = Produk::query()->where('kode_sku', 'SKU-IMG-01')->firstOrFail();
         $this->assertNotNull($produk->gambar_produk);
         $this->assertFileExists(public_path($produk->gambar_produk));
-        $this->assertStringContainsString('sku_SKUIMG01_', $produk->gambar_produk);
+        $this->assertStringContainsString('sku_SKU-IMG-01_', $produk->gambar_produk);
 
         // Cleanup created test file
         if (file_exists(public_path($produk->gambar_produk))) {
@@ -388,6 +394,271 @@ class AdminPortalTest extends TestCase
             'kontak' => 'Hack Kontak',
             'wilayah' => 'Riau',
         ])->assertForbidden();
+    }
+
+    public function test_fiscal_year_uses_semester_seasonal_and_reguler_latest_estimate_phases(): void
+    {
+        $fy = TahunFiskal::factory()->create([
+            'tanggal_mulai' => '2026-10-01',
+            'tanggal_selesai' => '2027-09-30',
+            'status' => TahunFiskal::STATUS_AKTIF,
+        ]);
+
+        $s1 = $fy->semesterSatuRentang();
+        $s2 = $fy->semesterDuaRentang();
+        $this->assertSame('2026-10-01', $s1['mulai']->toDateString());
+        $this->assertSame('2027-03-31', $s1['selesai']->toDateString());
+        $this->assertSame('2027-04-01', $s2['mulai']->toDateString());
+        $this->assertSame('2027-09-30', $s2['selesai']->toDateString());
+
+        $desember = TahunFiskal::faseUntukTanggal(CarbonImmutable::parse('2026-12-01'));
+        $this->assertSame(1, $desember['semester']);
+        $this->assertSame('seasonal', $desember['kode']);
+        $this->assertStringContainsString('80% – 90%', $desember['porsi_target']);
+
+        $mei = TahunFiskal::faseUntukTanggal(CarbonImmutable::parse('2027-05-01'));
+        $this->assertSame(2, $mei['semester']);
+        $this->assertSame('reguler', $mei['kode']);
+        $this->assertStringContainsString('10% – 20%', $mei['porsi_target']);
+    }
+
+    public function test_admin_tahun_fiskal_enforces_rules_and_displays_semester_breakdown(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 10:00:00'));
+
+        try {
+            $admin = $this->buatPengguna('Admin');
+            $distributor = Distributor::factory()->create();
+            $produk = Produk::factory()->create();
+
+            $fyLama = TahunFiskal::factory()->create([
+                'tanggal_mulai' => '2025-10-01',
+                'tanggal_selesai' => '2026-09-30',
+                'status' => TahunFiskal::STATUS_AKTIF,
+            ]);
+            $forecastLama = Forecast::factory()->create([
+                'id_distributor' => $distributor->id_distributor,
+                'id_tahun_fiskal' => $fyLama->id_tahun_fiskal,
+                'periode' => '2025-11-01',
+                'status' => 'Disetujui',
+            ]);
+            DetailForecast::factory()->create([
+                'id_forecast' => $forecastLama->id_forecast,
+                'id_produk' => $produk->id_produk,
+                'jumlah_karton' => 9000,
+                'jumlah_disetujui' => 9000,
+            ]);
+            $poBerjalan = PurchaseOrder::factory()->create([
+                'id_forecast' => $forecastLama->id_forecast,
+                'status' => 'Diajukan',
+            ]);
+
+            $this->actingAs($admin)->get(route('admin.tahun-fiskal'))
+                ->assertOk()
+                ->assertSee('Semester 1')
+                ->assertSee('Seasonal Time')
+                ->assertSee('Semester 2')
+                ->assertSee('Latest Estimate');
+
+            // Simpan periode berjalan 2026/2027 sebagai Draf dan periode masa depan 2027/2028 sebagai Draf
+            $this->post(route('admin.tahun-fiskal.store'), ['tahun_mulai' => 2026])
+                ->assertRedirect(route('admin.tahun-fiskal'))
+                ->assertSessionHas('success');
+            $this->post(route('admin.tahun-fiskal.store'), ['tahun_mulai' => 2027])
+                ->assertRedirect(route('admin.tahun-fiskal'))
+                ->assertSessionHas('success');
+
+            // Duplikat tahun mulai ditolak
+            $this->from(route('admin.tahun-fiskal'))
+                ->post(route('admin.tahun-fiskal.store'), ['tahun_mulai' => 2026])
+                ->assertRedirect(route('admin.tahun-fiskal'))
+                ->assertSessionHas('error');
+
+            $fy2026 = TahunFiskal::query()->whereDate('tanggal_mulai', '2026-10-01')->firstOrFail();
+            $fy2027 = TahunFiskal::query()->whereDate('tanggal_mulai', '2027-10-01')->firstOrFail();
+
+            // Periode masa depan (2027/2028) belum bisa diaktifkan sebelum tanggal mulainya
+            $this->from(route('admin.tahun-fiskal'))
+                ->post(route('admin.tahun-fiskal.activate', $fy2027))
+                ->assertRedirect(route('admin.tahun-fiskal'))
+                ->assertSessionHas('error');
+            $this->assertSame(TahunFiskal::STATUS_DRAF, $fy2027->fresh()->status);
+
+            // Periode 2026/2027 sudah masuk tanggal mulai -> dapat diaktifkan, menutup FY lama tanpa mengubah status PO berjalan
+            $this->from(route('admin.tahun-fiskal'))
+                ->post(route('admin.tahun-fiskal.activate', $fy2026))
+                ->assertRedirect(route('admin.tahun-fiskal'))
+                ->assertSessionHas('success');
+            $this->assertSame(TahunFiskal::STATUS_AKTIF, $fy2026->fresh()->status);
+            $this->assertSame(TahunFiskal::STATUS_SELESAI, $fyLama->fresh()->status);
+            $this->assertSame('Diajukan', $poBerjalan->fresh()->status);
+
+            // FY yang sudah dipakai forecast tidak boleh dihapus, sedangkan draf 2027/2028 yang kosong boleh dihapus
+            $this->from(route('admin.tahun-fiskal'))
+                ->delete(route('admin.tahun-fiskal.delete', $fy2026))
+                ->assertSessionHas('error');
+            $this->delete(route('admin.tahun-fiskal.delete', $fy2027))
+                ->assertSessionHas('success');
+            $this->assertModelMissing($fy2027);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_admin_target_tahunan_and_dynamic_latest_estimate_use_actual_sales_and_handle_achieved_target(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-06-10 10:00:00'));
+
+        try {
+            $admin = $this->buatPengguna('Admin');
+            $distributor = Distributor::factory()->create();
+            $produk = Produk::factory()->create();
+
+            // Buat periode aktif 2026/2027 dengan target tahunan 100.000 karton (acuan seasonal 85%)
+            $this->actingAs($admin)->post(route('admin.tahun-fiskal.store'), [
+                'tahun_mulai' => 2026,
+                'target_tahunan' => 100000,
+                'persen_seasonal' => 85,
+            ])->assertRedirect(route('admin.tahun-fiskal'));
+
+            $fy = TahunFiskal::query()->whereDate('tanggal_mulai', '2026-10-01')->firstOrFail();
+            $this->post(route('admin.tahun-fiskal.activate', $fy))->assertSessionHas('success');
+
+            // Realisasi aktual Semester 1 (Okt 2026 - Mar 2027): 90.000 karton (90% dari target)
+            SellOut::factory()->create([
+                'id_distributor' => $distributor->id_distributor,
+                'id_produk' => $produk->id_produk,
+                'tanggal' => '2026-12-15',
+                'jumlah' => 90000,
+            ]);
+            // Perkembangan realisasi bulanan di Semester 2 yang sudah lewat: April 2.000 & Mei 3.000
+            SellOut::factory()->create([
+                'id_distributor' => $distributor->id_distributor,
+                'id_produk' => $produk->id_produk,
+                'tanggal' => '2027-04-20',
+                'jumlah' => 2000,
+            ]);
+            SellOut::factory()->create([
+                'id_distributor' => $distributor->id_distributor,
+                'id_produk' => $produk->id_produk,
+                'tanggal' => '2027-05-20',
+                'jumlah' => 3000,
+            ]);
+
+            $service = app(TahunFiskalService::class);
+            $ringkasan = $service->ringkasanSemester($fy->fresh(), null, CarbonImmutable::parse('2027-06-01'));
+            $plan = $ringkasan['perencanaan'];
+
+            $this->assertSame(100000, $plan['target_tahunan']);
+            $this->assertSame(90000, $plan['realisasi_s1']);
+            $this->assertSame(10000, $plan['sisa_target_setelah_s1']);
+            $this->assertSame(5000, $plan['sisa_target_terkini']);
+            $this->assertFalse($plan['target_tahunan_tercapai']);
+            $this->assertSame(4, $plan['jumlah_bulan_tersisa_s2']);
+
+            // Sisa 5.000 terdistribusi rata ke Jun, Jul, Agu, Sep (1.250/bulan)
+            $bulanMap = collect($plan['bulan_semester_2'])->keyBy('periode');
+            $this->assertSame('selesai', $bulanMap['2027-04']['status']);
+            $this->assertSame('selesai', $bulanMap['2027-05']['status']);
+            $this->assertSame(1250, $bulanMap['2027-06']['estimasi_le']);
+            $this->assertSame(1250, $bulanMap['2027-09']['estimasi_le']);
+
+            // Tambahkan penjualan aktual bulan Juni (2.000 karton) -> estimasi sisa bulan ikut diperbarui dinamis
+            SellOut::factory()->create([
+                'id_distributor' => $distributor->id_distributor,
+                'id_produk' => $produk->id_produk,
+                'tanggal' => '2027-06-08',
+                'jumlah' => 2000,
+            ]);
+
+            $ringkasanTerbaru = $service->ringkasanSemester($fy->fresh(), null, CarbonImmutable::parse('2027-06-01'));
+            $planTerbaru = $ringkasanTerbaru['perencanaan'];
+            $bulanMapTerbaru = collect($planTerbaru['bulan_semester_2'])->keyBy('periode');
+            $this->assertSame(3000, $planTerbaru['sisa_target_terkini']);
+            $this->assertSame(0, $bulanMapTerbaru['2027-06']['estimasi_le']);
+            $this->assertSame(1000, $bulanMapTerbaru['2027-07']['estimasi_le']);
+            $this->assertSame(1000, $bulanMapTerbaru['2027-09']['estimasi_le']);
+
+            // Perbarui target menjadi 85.000 sehingga realisasi S1 (90.000) sudah melampaui target tahunan -> mode Buffer Stock
+            $this->put(route('admin.tahun-fiskal.update-target', $fy), [
+                'target_tahunan' => 85000,
+                'persen_seasonal' => 88,
+            ])->assertRedirect();
+
+            $this->assertDatabaseHas('log_aktivitas', [
+                'id_pengguna' => $admin->id_pengguna,
+                'modul' => 'Tahun Fiskal',
+                'aksi' => 'Perbarui Target',
+            ]);
+
+            $this->get(route('admin.tahun-fiskal', ['acuan' => '2027-06']))
+                ->assertOk()
+                ->assertSee('Target Penjualan Tahunan Sudah Tercapai pada Semester 1 (Seasonal Time)!')
+                ->assertSee('Buffer Stock');
+
+            // Tahun fiskal berstatus Selesai tidak dapat diubah targetnya
+            $fy->update(['status' => TahunFiskal::STATUS_SELESAI]);
+            $this->from(route('admin.tahun-fiskal'))
+                ->put(route('admin.tahun-fiskal.update-target', $fy), ['target_tahunan' => 95000])
+                ->assertSessionHas('error');
+            $this->assertSame(85000, $fy->fresh()->target_tahunan);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_admin_fiscal_year_api_validates_target_and_immutability_rules(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 10:00:00'));
+
+        try {
+            $admin = $this->buatPengguna('Admin');
+            $distributor = Distributor::factory()->create();
+
+            $this->actingAs($admin)->postJson('/api/v1/admin/fiscal-years', [
+                'tanggal_mulai' => '2026-10-01',
+                'tanggal_selesai' => '2027-09-30',
+                'status' => TahunFiskal::STATUS_AKTIF,
+                'target_tahunan' => 120000,
+                'persen_seasonal' => 85,
+            ])->assertCreated()
+                ->assertJsonPath('data.target_tahunan', 120000)
+                ->assertJsonPath('data.persen_seasonal', 85);
+
+            $fy = TahunFiskal::query()->firstOrFail();
+
+            $this->getJson('/api/v1/admin/fiscal-years')
+                ->assertOk()
+                ->assertJsonPath('data.0.target_tahunan', 120000)
+                ->assertJsonPath('data.0.semester_1_mulai', '2026-10-01')
+                ->assertJsonPath('data.0.semester_2_selesai', '2027-09-30');
+
+            // Setelah dipakai forecast, tanggal mulai/selesai tidak boleh digeser
+            Forecast::factory()->create([
+                'id_distributor' => $distributor->id_distributor,
+                'id_tahun_fiskal' => $fy->id_tahun_fiskal,
+                'periode' => '2026-11-01',
+                'status' => 'Draft',
+            ]);
+
+            $this->patchJson("/api/v1/admin/fiscal-years/{$fy->id_tahun_fiskal}", [
+                'tanggal_mulai' => '2026-10-02',
+            ])->assertUnprocessable();
+
+            // Target masih bisa diperbarui selama belum Selesai
+            $this->patchJson("/api/v1/admin/fiscal-years/{$fy->id_tahun_fiskal}", [
+                'target_tahunan' => 130000,
+            ])->assertOk()
+                ->assertJsonPath('data.target_tahunan', 130000);
+
+            // Periode Selesai terkunci
+            $fy->update(['status' => TahunFiskal::STATUS_SELESAI]);
+            $this->patchJson("/api/v1/admin/fiscal-years/{$fy->id_tahun_fiskal}", [
+                'target_tahunan' => 140000,
+            ])->assertUnprocessable();
+        } finally {
+            $this->travelBack();
+        }
     }
 
     /**
