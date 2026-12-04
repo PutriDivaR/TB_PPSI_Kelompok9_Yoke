@@ -1,5 +1,6 @@
 [dependencies]
-"php/php" = "=8.3.4"
+# 8.3.400+ wajib: versi lama (8.3.4) belum punya ekstensi MySQL
+"php/php" = "=8.3.403"
 
 [fs]
 "/app" = "."
