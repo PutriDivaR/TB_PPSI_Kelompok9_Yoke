@@ -502,7 +502,7 @@
                     </div>
 
                     <!-- Langkah 2: Pilih Milestone Terbaru -->
-                    <div>
+                    <div x-data="{ selectedMilestone: {{ \Illuminate\Support\Js::from($nextStageName ?? '') }} }">
                         <div class="flex items-center justify-between mb-2">
                             <label class="block text-xs font-bold text-slate-700">
                                 <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-800 text-white text-[9px] mr-1.5">2</span>
@@ -516,7 +516,7 @@
                             @endif
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" x-data="{ selectedMilestone: '{{ $nextStageName ?? '' }}' }">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             @foreach($milestoneStages as $sNum => $sName)
                             @php
                                 $isPassed = $sNum < $maxUrutan;
@@ -590,17 +590,22 @@
                             @endforeach
                         </div>
 
-                        <div x-show="selectedMilestone === 'Muat di Pelabuhan Asal'" x-cloak class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                            <p class="sm:col-span-2 text-xs text-amber-900">Saat barang berangkat dari pabrik, isi dokumen Sell-In. Tanggalnya mengikuti waktu kejadian di atas.</p>
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor invoice</label>
-                                <input name="nomor_invoice" maxlength="60" :required="selectedMilestone === 'Muat di Pelabuhan Asal'" value="{{ old('nomor_invoice') }}" class="w-full text-xs rounded-lg border-slate-300 py-2 px-3" placeholder="Nomor invoice">
+                        @if($nextStageName === 'Muat di Pelabuhan Asal')
+                            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                                <p class="sm:col-span-2 text-xs text-amber-900 font-medium">
+                                    <i class="fa-solid fa-file-invoice mr-1"></i>
+                                    Saat barang berangkat dari pabrik, isi dokumen Sell-In. Tanggalnya mengikuti waktu kejadian di bawah.
+                                </p>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Invoice <span class="text-red-500">*</span></label>
+                                    <input name="nomor_invoice" maxlength="60" required value="{{ old('nomor_invoice') }}" class="w-full text-xs rounded-lg border-slate-300 bg-white py-2 px-3 focus:ring-red-500 focus:border-red-500" placeholder="Contoh: INV-YFI-2026-001">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor DO <span class="text-red-500">*</span></label>
+                                    <input name="nomor_do" maxlength="60" required value="{{ old('nomor_do') }}" class="w-full text-xs rounded-lg border-slate-300 bg-white py-2 px-3 focus:ring-red-500 focus:border-red-500" placeholder="Contoh: DO-YFI-2026-001">
+                                </div>
                             </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor DO</label>
-                                <input name="nomor_do" maxlength="60" :required="selectedMilestone === 'Muat di Pelabuhan Asal'" value="{{ old('nomor_do') }}" class="w-full text-xs rounded-lg border-slate-300 py-2 px-3" placeholder="Nomor delivery order">
-                            </div>
-                        </div>
+                        @endif
 
                         @if($maxUrutan == 6)
                             <div class="mt-3 p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-3">

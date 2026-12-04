@@ -384,6 +384,9 @@ class MonitoringPengirimanTest extends TestCase
         $response->assertOk()
             ->assertSee('Pembaruan Status Pengiriman')
             ->assertSee('Progres Pengiriman')
+            ->assertSee('name="nomor_invoice"', false)
+            ->assertSee('name="nomor_do"', false)
+            ->assertDontSee('x-show="selectedMilestone === \'Muat di Pelabuhan Asal\'"', false)
             ->assertSee('Simpan Pembaruan Status');
     }
 
