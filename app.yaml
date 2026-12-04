@@ -1,0 +1,22 @@
+kind: wasmer.io/App.v0
+name: Waypoint
+owner: farhan6839
+package: .
+app_id: da_KE4I8tXUalO4
+capabilities:
+  database:
+    engine: mysql
+    locality:
+      regions:
+        - fr-roub1
+# Jangan ganti nama volume: data volume terhapus saat deploy.
+volumes:
+  - name: storage
+    mount: /app/storage
+  - name: uploads
+    mount: /app/public/uploads
+scaling:
+  mode: single_concurrency
+# Laravel lalu memuat .env.production (tidak di-commit, ikut ter-upload saat deploy).
+env:
+  APP_ENV: production

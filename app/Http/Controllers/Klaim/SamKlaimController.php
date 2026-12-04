@@ -8,15 +8,13 @@ use App\Models\DetailKlaim;
 use App\Models\Klaim;
 use App\Models\Pengguna;
 use App\Services\KlaimService;
-use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-class SamKlaimController extends Controller implements HasMiddleware
+class SamKlaimController extends Controller
 {
     /** Klaim yang menunggu lebih dari batas ini diberi penanda di antrean. */
     private const BATAS_HARI_MENUNGGU = 3;
@@ -32,15 +30,6 @@ class SamKlaimController extends Controller implements HasMiddleware
     ];
 
     public function __construct(private KlaimService $klaimService) {}
-
-    public static function middleware(): array
-    {
-        return [function (Request $request, Closure $next) {
-            abort_unless(app()->environment(['local', 'testing']), 403, 'Modul Klaim belum memakai autentikasi produksi.');
-
-            return $next($request);
-        }];
-    }
 
     public function antrean(): View
     {

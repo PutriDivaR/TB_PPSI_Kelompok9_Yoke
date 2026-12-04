@@ -8,25 +8,14 @@ use App\Models\Klaim;
 use App\Models\Pengguna;
 use App\Models\TahunFiskal;
 use App\Services\KlaimService;
-use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Validation\Rule;
 
-class LogistikKlaimController extends Controller implements HasMiddleware
+class LogistikKlaimController extends Controller
 {
     public function __construct(private KlaimService $klaimService) {}
-
-    public static function middleware(): array
-    {
-        return [function (Request $request, Closure $next) {
-            abort_unless(app()->environment(['local', 'testing']), 403, 'Modul Klaim belum memakai autentikasi produksi.');
-
-            return $next($request);
-        }];
-    }
 
     public function proses(): View
     {

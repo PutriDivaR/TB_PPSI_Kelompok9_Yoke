@@ -304,6 +304,16 @@ class KlaimAlurTest extends TestCase
             ->assertOk()->assertJsonPath('data.status', KlaimService::STATUS_SELESAI);
     }
 
+    public function test_claim_pages_open_in_production_for_their_own_role_only(): void
+    {
+        $this->app->instance('env', 'production');
+
+        $this->sebagaiDistributor()->get(route('klaim.distributor.beranda'))->assertOk();
+        $this->actingAs($this->penggunaSam)->get(route('klaim.sam.antrean'))->assertOk();
+        $this->actingAs($this->penggunaLogistik)->get(route('klaim.logistik.proses'))->assertOk();
+        $this->sebagaiDistributor()->get(route('klaim.sam.antrean'))->assertForbidden();
+    }
+
     private function sebagaiDistributor(): static
     {
         return $this->actingAs($this->penggunaDistributor);
