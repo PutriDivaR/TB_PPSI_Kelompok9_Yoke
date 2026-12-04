@@ -104,6 +104,101 @@ class PelaporanDatabaseTest extends TestCase
         ]);
     }
 
+    public function test_sell_in_invoice_after_receipt_and_reporting(): void
+    {
+        $account = fn (string $role) => Pengguna::factory()->create([
+            'id_peran' => Peran::firstOrCreate(['nama_peran' => $role])->getKey(),
+        ]);
+        $admin = $account('Admin');
+        $logistics = $account('Logistik Pusat');
+        $sam = $account('SAM');
+        $area = Wilayah::factory()->create(['nama_wilayah' => 'Sumatera Barat']);
+        $company = Distributor::factory()->create([
+            'id_wilayah' => $area->getKey(), 'nomor_mou' => 'MOU-TES-001',
+        ]);
+        $distributor = Pengguna::factory()->create([
+            'id_peran' => Peran::firstOrCreate(['nama_peran' => 'Distributor'])->getKey(),
+            'id_distributor' => $company->getKey(),
+        ]);
+        $product = Produk::factory()->create();
+        $this->actingAs($admin)->postJson('/api/v1/admin/fiscal-years', [
+            'tanggal_mulai' => '2026-10-01', 'tanggal_selesai' => '2027-09-30',
+            'status' => 'Aktif', 'target_tahunan' => 120000, 'persen_seasonal' => 85,
+        ])->assertCreated();
+
+        $items = [['id_produk' => $product->getKey(), 'jumlah_karton' => 2000]];
+        $forecast = $this->actingAs($distributor)->postJson('/api/v1/forecasts', [
+            'periode' => '2027-01', 'items' => $items, 'submit' => true,
+        ])->assertCreated()->json('data.id');
+        $forecastLine = DetailForecast::where('id_forecast', $forecast)->sole();
+        $this->actingAs($logistics)->postJson("/api/v1/forecasts/{$forecast}/approval", [
+            'items' => [['id_detail_forecast' => $forecastLine->getKey(), 'jumlah_disetujui' => 2000]],
+        ])->assertOk()->assertJsonPath('data.status', 'Disetujui');
+
+        $order = $this->actingAs($distributor)->postJson('/api/v1/purchase-orders', [
+            'id_forecast' => $forecast, 'items' => $items, 'submit' => true,
+        ])->assertCreated()->json('data.id');
+        $this->actingAs($logistics)->postJson("/api/v1/purchase-orders/{$order}/approval")
+            ->assertOk()->assertJsonPath('data.status', 'Disetujui');
+        $orderLine = DetailPo::where('id_po', $order)->sole();
+        $shipment = $this->postJson('/api/v1/shipments', [
+            'id_po' => $order, 'nomor_kontainer' => 'TES-ALUR-001',
+            'eta_awal' => '2027-01-13', 'eta_terkini' => '2027-01-13',
+            'items' => [['id_detail_po' => $orderLine->getKey(), 'jumlah_dikirim' => 2000]],
+        ])->assertCreated()->json('data.id');
+        $line = DetailPengiriman::where('id_pengiriman', $shipment)->sole();
+
+        $this->travelTo(CarbonImmutable::parse('2027-01-13 14:00:00'));
+        foreach (['Muat di Pelabuhan Asal', 'Dalam Perjalanan', 'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat', 'Barang Sudah Sampai'] as $index => $stage) {
+            $this->postJson("/api/v1/shipments/{$shipment}/milestones", [
+                'nama_tahap' => $stage, 'tanggal_pembaruan' => '2027-01-13 '.sprintf('%02d:00:00', 8 + $index),
+            ])->assertCreated();
+        }
+        $invoiceUrl = "/api/v1/shipments/{$shipment}/invoice";
+        $invoice = [
+            'nomor_invoice' => 'INV-TES-001', 'nomor_do' => 'DO-TES-001',
+            'tanggal_invoice' => '2027-01-13',
+            'items' => [['id_detail_pengiriman' => $line->getKey(), 'jumlah_ditagih' => 1995]],
+        ];
+        $this->assertDatabaseMissing('sell_in', ['id_detail_pengiriman' => $line->getKey()]);
+        $this->postJson($invoiceUrl, $invoice)->assertUnprocessable()->assertJsonValidationErrors('nomor_invoice');
+        $this->actingAs($distributor)->postJson("/api/v1/shipments/{$shipment}/receipt", [
+            'tanggal_terima' => '2027-01-13 13:00:00',
+            'items' => [['id_detail_pengiriman' => $line->getKey(), 'jumlah_diterima' => 2000, 'jumlah_baik' => 1990]],
+        ])->assertCreated();
+        $this->assertDatabaseMissing('sell_in', ['id_detail_pengiriman' => $line->getKey()]);
+        $this->postJson($invoiceUrl, $invoice)->assertForbidden();
+        $this->actingAs($logistics)->get("/monitoring/detail/{$shipment}")->assertOk()->assertSee('Simpan Invoice Sell-In');
+        $this->postJson($invoiceUrl, array_replace($invoice, ['tanggal_invoice' => '2027-01-12']))
+            ->assertUnprocessable()->assertJsonValidationErrors('tanggal_invoice');
+        $excess = $invoice;
+        $excess['items'][0]['jumlah_ditagih'] = 2001;
+        $this->postJson($invoiceUrl, $excess)->assertUnprocessable()->assertJsonValidationErrors('items');
+        $this->travelTo(CarbonImmutable::parse('2027-01-14 14:00:00'));
+        $invoice['tanggal_invoice'] = '2027-01-14';
+        $this->postJson($invoiceUrl, $invoice)->assertCreated();
+        $this->postJson($invoiceUrl, $invoice)->assertUnprocessable()->assertJsonValidationErrors('nomor_invoice');
+        $this->actingAs($distributor)->get("/monitoring/detail/{$shipment}")->assertOk()
+            ->assertSee('INV-TES-001')->assertDontSee('Simpan Invoice Sell-In');
+        $this->actingAs($distributor)->postJson('/api/v1/reports/sell-out', [
+            'id_produk' => $product->getKey(), 'kanal' => 'Retail', 'jumlah' => 10, 'tanggal' => '2027-01-13',
+        ])->assertCreated();
+        foreach (['2027-01-12' => 20, '2027-01-14' => 2000] as $date => $qty) {
+            $this->postJson('/api/v1/reports/stock', [
+                'id_produk' => $product->getKey(), 'periode' => $date, 'stok_fisik' => $qty, 'stok_layak_jual' => $qty,
+            ])->assertCreated();
+        }
+        $this->actingAs($sam)->getJson('/api/v1/reports/summary?mulai=2027-01-13&selesai=2027-01-13')
+            ->assertOk()->assertJsonPath('data.0.sell_in', 0);
+        $range = '?mulai=2027-01-13&selesai=2027-01-14';
+        $this->actingAs($sam)->getJson('/api/v1/reports/summary'.$range)
+            ->assertOk()->assertJsonPath('data.0.sell_in', 1995)->assertJsonPath('data.0.sell_out', 10)
+            ->assertJsonPath('data.0.penerimaan_baik', 1990)->assertJsonPath('data.0.status', 'Sesuai');
+        $csv = $this->get('/api/v1/reports/export'.$range)->assertOk()->streamedContent();
+        $this->assertStringContainsString($product->kode_sku, $csv);
+        $this->assertStringContainsString(';Sesuai', $csv);
+    }
+
     public function test_reporting_api_requires_an_authenticated_user(): void
     {
         $this->getJson('/api/v1/reports/summary')->assertUnauthorized();

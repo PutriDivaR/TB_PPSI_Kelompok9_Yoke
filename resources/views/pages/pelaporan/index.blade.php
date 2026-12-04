@@ -35,7 +35,7 @@
         </form>
 
         <div class="grid gap-4 md:grid-cols-3">
-            <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-IN</p><p id="total-sell-in" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton dikirim dari pabrik kepada distributor</p></article>
+            <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-IN</p><p id="total-sell-in" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton menurut catatan invoice penjualan</p></article>
             <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-OUT</p><p id="total-sell-out" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton terjual distributor</p></article>
             <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">CAKUPAN</p><p id="total-coverage" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Produk · distributor</p></article>
         </div>

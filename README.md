@@ -26,8 +26,8 @@ Akses ke setiap halaman dan tindakan di dalam sistem dibatasi berdasarkan peran 
 3. **Pembuatan E-PO:** Distributor membuat E-PO berdasarkan kuota yang disetujui dan saldo kuota kumulatif hingga bulan target.
 4. **Persetujuan E-PO:** Logistik Pusat memverifikasi dan menyetujui E-PO. Pesanan yang disetujui menjadi PO untuk diproses lebih lanjut.
 5. **Pengiriman:** Logistik Pusat mengelola data pengiriman yang terkait PO, termasuk ETA dan milestone perjalanan.
-6. **Sell-In:** Dicatat saat barang berangkat dari pabrik pada milestone “Muat di Pelabuhan Asal”, menggunakan jumlah terkirim serta nomor invoice dan DO.
-7. **Penerimaan:** Distributor mencatat jumlah diterima dan jumlah baik per item setelah milestone “Barang Sudah Sampai”. Penerimaan memperbarui stok gudang berdasarkan jumlah baik dan tidak mengubah Sell-In.
+6. **Penerimaan:** Distributor mencatat jumlah diterima dan jumlah baik per item setelah milestone “Barang Sudah Sampai”. Penerimaan baik menjadi masukan perhitungan stok layak jual.
+7. **Sell-In:** Setelah penerimaan selesai dan Finance menerbitkan invoice, Logistik mencatat nomor invoice dan DO, tanggal invoice, serta jumlah ditagihkan per item melalui Detail Pengiriman. Pelaporan memakai tanggal invoice. Invoice yang sudah tercatat hanya dapat dilihat.
 
 ### 2. Penanganan Klaim
 1. Distributor mengajukan klaim dengan melampirkan dokumen/bukti pendukung.
