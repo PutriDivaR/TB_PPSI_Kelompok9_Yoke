@@ -8,10 +8,8 @@ use App\Models\FotoBukti;
 use App\Models\Klaim;
 use App\Models\Pengguna;
 use App\Services\KlaimService;
-use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -20,7 +18,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * (Stock Take Form, Good Return Advance, Stock Disposal Write-off).
  * Distributor hanya dapat membuka berkas klaim miliknya sendiri.
  */
-class KlaimDokumenController extends Controller implements HasMiddleware
+class KlaimDokumenController extends Controller
 {
     private const RELASI_DOKUMEN = [
         'penerimaan.pengiriman.po.forecast.distributor.wilayah',
@@ -28,15 +26,6 @@ class KlaimDokumenController extends Controller implements HasMiddleware
         'detailKlaimRecords.fotoBuktiRecords',
         'beritaAcaraKerusakanRecord.pengesah',
     ];
-
-    public static function middleware(): array
-    {
-        return [function (Request $request, Closure $next) {
-            abort_unless(app()->environment(['local', 'testing']), 403, 'Modul Klaim belum memakai autentikasi produksi.');
-
-            return $next($request);
-        }];
-    }
 
     public function foto(Request $request, FotoBukti $foto): BinaryFileResponse
     {
