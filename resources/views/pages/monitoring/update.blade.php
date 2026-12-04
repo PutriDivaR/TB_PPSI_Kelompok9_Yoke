@@ -502,7 +502,7 @@
                     </div>
 
                     <!-- Langkah 2: Pilih Milestone Terbaru -->
-                    <div>
+                    <div x-data="{ selectedMilestone: {{ \Illuminate\Support\Js::from($nextStageName ?? '') }} }">
                         <div class="flex items-center justify-between mb-2">
                             <label class="block text-xs font-bold text-slate-700">
                                 <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-800 text-white text-[9px] mr-1.5">2</span>
@@ -516,7 +516,7 @@
                             @endif
                         </div>
 
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" x-data="{ selectedMilestone: '{{ $nextStageName ?? '' }}' }">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             @foreach($milestoneStages as $sNum => $sName)
                             @php
                                 $isPassed = $sNum < $maxUrutan;

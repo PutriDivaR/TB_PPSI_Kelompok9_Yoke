@@ -775,7 +775,7 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
      * Form Konfirmasi Penerimaan Barang (Khusus Distributor)
      * Sesuai Dokumen A3 Layar 6
      */
-    public function konfirmasi(Request $request, $id): View
+    public function konfirmasi(Request $request, $id): View|RedirectResponse
     {
         $currentRole = $this->resolveRole($request);
         $shipment = Pengiriman::with([
@@ -791,7 +791,7 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
         }
         $this->authorizeDistributorShipment($request, $shipment);
         $shipment->setAttribute('penerimaan_lengkap', EpoService::pengirimanSelesai($shipment));
-        if ($shipment->penerimaan_lengkap) {
+        if ($shipment->status === 'Selesai' || $shipment->penerimaan_lengkap) {
             return redirect()->route('monitoring.detail', $shipment->id_pengiriman)
                 ->with('info', 'Seluruh jumlah pengiriman sudah tercatat diterima.');
         }
