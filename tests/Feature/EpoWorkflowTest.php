@@ -840,14 +840,18 @@ class EpoWorkflowTest extends TestCase
         ]);
         $this->assertSame(0, EpoService::purchaseOrderSelesaiIds()->count());
 
-        $this->actingAs($user)->postJson($receiptUrl, [
+        $completion = [
             'tanggal_terima' => '2026-12-02 10:00:00',
             'items' => [[
                 'id_detail_pengiriman' => $shipmentDetail->id_detail_pengiriman,
                 'jumlah_diterima' => 2000,
                 'jumlah_baik' => 1950,
             ]],
-        ])->assertOk();
+        ];
+        $this->actingAs($user)->postJson($receiptUrl, $completion)
+            ->assertUnprocessable()->assertJsonValidationErrors('tanggal_terima');
+        $completion['tanggal_terima'] = '2026-12-01 10:00:00';
+        $this->postJson($receiptUrl, $completion)->assertOk();
 
         $this->assertDatabaseHas('pengiriman', [
             'id_pengiriman' => $shipment->id_pengiriman,

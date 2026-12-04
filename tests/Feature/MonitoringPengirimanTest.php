@@ -689,7 +689,15 @@ class MonitoringPengirimanTest extends TestCase
         $this->actingAs($this->userDistributor)
             ->get('/monitoring/detail/'.$this->pengiriman->id_pengiriman)
             ->assertOk()
-            ->assertSee('Selesai & Diterima', false);
+            ->assertSee('Selesai & Diterima', false)
+            ->assertSee('Tanda Terima Barang Elektronik (Electronic GRN)')
+            ->assertSee('GRN-')
+            ->assertDontSee('Simpan Pembaruan Status');
+        $otherDistributor = Pengguna::factory()->create([
+            'id_peran' => $this->userDistributor->id_peran,
+            'id_distributor' => Distributor::factory()->create()->getKey(),
+        ]);
+        $this->actingAs($otherDistributor)->get('/monitoring/detail/'.$this->pengiriman->id_pengiriman)->assertForbidden();
     }
 
     public function test_konfirmasi_terima_button_only_appears_after_shipment_reaches_sampai_di_gudang(): void

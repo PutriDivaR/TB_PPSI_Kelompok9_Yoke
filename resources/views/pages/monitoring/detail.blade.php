@@ -196,6 +196,22 @@
         </div>
     </div>
 
+    @if($currentRole === 'distributor' && $shipment->status === 'Selesai' && $shipment->penerimaan_lengkap && $shipment->penerimaanBarangRecord)
+        @php
+            $receipt = $shipment->penerimaanBarangRecord;
+            $receiptItems = $receipt->detailPenerimaanRecordsAsPenerimaan;
+        @endphp
+        <section class="space-y-3 rounded-xl border border-emerald-200 bg-white p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-bold">Tanda Terima Barang Elektronik (Electronic GRN)</h2>
+                <span class="rounded bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">GRN-{{ $receipt->tanggal_terima->format('Y') }}-{{ str_pad($shipment->id_pengiriman, 5, '0', STR_PAD_LEFT) }}</span>
+            </div>
+            <p class="text-sm">{{ $shipment->po->forecast->distributor->nama }} · {{ $receipt->tanggal_terima->translatedFormat('d M Y H:i') }} WIB</p>
+            <p class="text-sm">PO {{ $shipment->po->nomor_po }} · Kontainer {{ $shipment->nomor_kontainer }}</p>
+            <p class="text-sm">Diterima {{ number_format($receiptItems->sum('jumlah_diterima'), 0, ',', '.') }} karton · Kondisi baik {{ number_format($receiptItems->sum('jumlah_baik'), 0, ',', '.') }} karton</p>
+        </section>
+    @endif
+
     @if($shipment->penerimaanBarangRecord && $shipment->status === 'Selesai')
         @php
             $receipt = $shipment->penerimaanBarangRecord;

@@ -10,6 +10,7 @@ use App\Models\StokGudang;
 use App\Models\TahunFiskal;
 use App\Services\PelaporanService;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -204,6 +205,18 @@ class ReportingController extends Controller
         return response()->json(['data' => $stock->load(['distributor', 'produk'])], 201);
     }
 
+    public function printReport(Request $request, PelaporanService $reports): View
+    {
+        [$start, $end, $distributorId, $productId, $samAreaOnly] = $this->filters($request);
+
+        return view('pages.pelaporan.cetak', [
+            'start' => $start,
+            'end' => $end,
+            'scope' => $samAreaOnly ? 'Wilayah Sumatera Barat' : $request->user()->distributor->nama,
+            'rows' => $reports->summary($start, $end, $distributorId, $productId, $samAreaOnly),
+        ]);
+    }
+
     public function export(Request $request, PelaporanService $reports): StreamedResponse
     {
         [$start, $end, $distributorId, $productId, $samAreaOnly] = $this->filters($request);
@@ -233,7 +246,7 @@ class ReportingController extends Controller
             'id_produk' => ['nullable', 'integer', 'exists:produk,id_produk'],
         ]);
         $year = isset($values['id_tahun_fiskal']) ? TahunFiskal::query()->findOrFail($values['id_tahun_fiskal']) : null;
-        $start = $values['mulai'] ?? $year?->tanggal_mulai->format('Y-m-d') ?? now()->startOfMonth()->format('Y-m-d');
+        $start = $values['mulai'] ?? $year?->tanggal_mulai->format('Y-m-d') ?? now()->startOfYear()->format('Y-m-d');
         $end = $values['selesai'] ?? $year?->tanggal_selesai->format('Y-m-d') ?? now()->format('Y-m-d');
         abort_if($end < $start, 422, 'Tanggal akhir harus sama atau setelah tanggal mulai.');
         if ($year) {

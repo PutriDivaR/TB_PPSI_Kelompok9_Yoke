@@ -142,7 +142,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/pelaporan', [PelaporanController::class, 'index'])
-        ->middleware('role:admin,distributor,logistik pusat,sam')
+        ->middleware('role:distributor,sam')
         ->name('pelaporan.index');
     Route::get('/integrasi-database/status', [PelaporanController::class, 'databaseStatus'])->name('database.status');
 

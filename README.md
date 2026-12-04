@@ -13,7 +13,7 @@ Akses ke setiap halaman dan tindakan di dalam sistem dibatasi berdasarkan peran 
 | **Forecast & E-PO** | Distributor, Logistik Pusat | Penyusunan dan pengajuan forecast (karton), penetapan kuota oleh Logistik, hingga pengajuan dan persetujuan E-PO. |
 | **Monitoring Pengiriman** | Logistik Pusat, Distributor; baca juga Admin dan SAM sesuai cakupan | Logistik Pusat mengelola pengiriman dan milestone. Distributor hanya melihat pengiriman perusahaannya dan mencatat penerimaan per item setelah barang tiba. |
 | **Klaim** | Distributor, SAM, Logistik Pusat | Pengajuan klaim dengan dokumen, penjadwalan kunjungan & verifikasi oleh SAM, hingga penyelesaian oleh Logistik. |
-| **Pelaporan** | Distributor, Admin, Logistik Pusat, SAM | Pencatatan sell-out, snapshot stok, dashboard tren, rekonsiliasi, riwayat periode, dan ekspor CSV. |
+| **Pelaporan** | Distributor, SAM | Distributor mencatat Sell-Out dan hasil hitung stok. SAM melihat ringkasan wilayah, tren, rekonsiliasi, riwayat, dan ekspor CSV. |
 | **Data Referensi** | Admin, *Role terkait* | Data pendukung (produk, distributor, role, wilayah, tahun fiskal) yang digunakan lintas modul. |
 
 ---
