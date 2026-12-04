@@ -142,7 +142,7 @@
                            name="target_tahunan"
                            value="{{ old('target_tahunan') }}"
                            min="1"
-                           step="100"
+                           step="1"
                            placeholder="Contoh: 100000"
                            class="w-full bg-[#EBF3FB] border border-blue-100 rounded-xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500">
                     <p class="text-[10px] text-slate-400 mt-1">Opsional; dapat diisi/diubah nanti.</p>
@@ -672,6 +672,7 @@
                            name="target_tahunan"
                            x-model="targetForm.target_tahunan"
                            min="1"
+                           step="1"
                            required
                            placeholder="Contoh: 100000"
                            class="w-full bg-[#EBF3FB] border border-blue-100 rounded-xl px-4 py-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500">
