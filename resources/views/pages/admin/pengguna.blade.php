@@ -93,12 +93,14 @@
                 <!-- Kata Sandi Opsional -->
                 <div>
                     <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                        KATA SANDI <span class="text-slate-400 font-normal">(Opsional, default: password123)</span>
+                        KATA SANDI <span class="text-slate-400 font-normal">(Opsional, default: {{ \App\Support\PasswordPolicy::DEFAULT_USER_PASSWORD }})</span>
                     </label>
                     <input type="password" 
                            name="kata_sandi"
-                           placeholder="Minimal 4 karakter"
+                           minlength="{{ \App\Support\PasswordPolicy::MIN_LENGTH }}"
+                           placeholder="Min. 8 karakter (huruf besar, kecil, angka)"
                            class="w-full bg-[#EBF3FB] border border-blue-100 rounded-xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500">
+                    <p class="mt-1 text-[11px] text-slate-500">{{ \App\Support\PasswordPolicy::HELPER_TEXT }}</p>
                 </div>
 
                 <!-- Distributor Terkait (Jika Peran Distributor) -->

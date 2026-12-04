@@ -189,7 +189,8 @@
                     <input :type="showPassword ? 'text' : 'password'" 
                            name="kata_sandi" 
                            x-model="password"
-                           placeholder="Minimal 4 karakter"
+                           minlength="{{ \App\Support\PasswordPolicy::MIN_LENGTH }}"
+                           placeholder="Min. 8 karakter (huruf besar, kecil, angka)"
                            class="w-full bg-[#EBF3FB] border border-blue-100 rounded-xl pl-10 pr-10 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-red-500">
                     <i class="fa-solid fa-key absolute left-3.5 top-3 text-slate-400 text-xs"></i>
                     <button type="button" 
@@ -199,6 +200,7 @@
                         <i :class="showPassword ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'" class="text-xs"></i>
                     </button>
                 </div>
+                <p class="mt-1 text-[10px] text-slate-400">{{ \App\Support\PasswordPolicy::HELPER_TEXT }}</p>
             </div>
 
             <!-- Konfirmasi Kata Sandi Baru -->

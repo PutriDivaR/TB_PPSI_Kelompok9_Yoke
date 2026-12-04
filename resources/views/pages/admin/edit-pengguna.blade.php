@@ -128,7 +128,8 @@
                     </div>
                     <div>
                         <label for="new_kata_sandi" class="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-600">KATA SANDI PEMEGANG BARU</label>
-                        <input id="new_kata_sandi" name="kata_sandi" type="password" minlength="8"
+                        <input id="new_kata_sandi" name="kata_sandi" type="password" minlength="{{ \App\Support\PasswordPolicy::MIN_LENGTH }}"
+                               placeholder="Min. 8 karakter (huruf besar, kecil, angka)"
                                :disabled="mode !== 'ganti_pemegang'" :required="mode === 'ganti_pemegang'"
                                @disabled($selectedMode !== 'ganti_pemegang') @required($selectedMode === 'ganti_pemegang')
                                autocomplete="new-password"
@@ -141,14 +142,15 @@
                     </div>
                     <div>
                         <label for="new_kata_sandi_confirmation" class="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-600">KONFIRMASI KATA SANDI</label>
-                        <input id="new_kata_sandi_confirmation" name="kata_sandi_confirmation" type="password" minlength="8"
+                        <input id="new_kata_sandi_confirmation" name="kata_sandi_confirmation" type="password" minlength="{{ \App\Support\PasswordPolicy::MIN_LENGTH }}"
+                               placeholder="Ulangi kata sandi baru"
                                :disabled="mode !== 'ganti_pemegang'" :required="mode === 'ganti_pemegang'"
                                @disabled($selectedMode !== 'ganti_pemegang') @required($selectedMode === 'ganti_pemegang')
                                autocomplete="new-password"
                                class="w-full rounded-xl border border-amber-200 bg-white px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500">
                     </div>
                 </div>
-                <p class="text-xs text-amber-800">Gunakan email baru yang belum terdaftar. Kata sandi minimal 8 karakter.</p>
+                <p class="text-xs text-amber-800">Gunakan email baru yang belum terdaftar. {{ \App\Support\PasswordPolicy::HELPER_TEXT }}</p>
             </div>
         @endif
 

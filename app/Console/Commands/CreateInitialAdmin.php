@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Pengguna;
 use App\Models\Peran;
+use App\Support\PasswordPolicy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
 
@@ -41,10 +42,10 @@ class CreateInitialAdmin extends Command
             return self::FAILURE;
         }
 
-        $password = (string) $this->secret('Kata sandi Admin (minimal 10 karakter)');
+        $password = (string) $this->secret('Kata sandi Admin ('.PasswordPolicy::HELPER_TEXT.')');
         $confirmation = (string) $this->secret('Ulangi kata sandi');
-        if (mb_strlen($password) < 10 || ! hash_equals($password, $confirmation)) {
-            $this->components->error('Kata sandi harus minimal 10 karakter dan kedua isian harus sama.');
+        if (! PasswordPolicy::isValid($password) || ! hash_equals($password, $confirmation)) {
+            $this->components->error(PasswordPolicy::HELPER_TEXT.' Kedua isian harus sama.');
 
             return self::FAILURE;
         }

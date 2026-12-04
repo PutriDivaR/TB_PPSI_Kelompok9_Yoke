@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\LogAktivitas;
+use App\Support\PasswordPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -22,12 +23,11 @@ class ProfileController extends Controller
 
         $request->validate([
             'nama' => 'required|string|max:150',
-            'kata_sandi' => 'nullable|string|min:4|confirmed',
+            'kata_sandi' => ['nullable', 'string', 'confirmed', PasswordPolicy::rule()],
             'foto_profil' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
         ], [
             'nama.required' => 'Nama lengkap / username wajib diisi.',
-            'kata_sandi.min' => 'Kata sandi baru minimal 4 karakter.',
-            'kata_sandi.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
+            ...PasswordPolicy::messages('kata_sandi', 'Kata sandi baru'),
             'foto_profil.image' => 'Berkas foto profil harus berupa gambar.',
             'foto_profil.mimes' => 'Format foto profil harus JPG, PNG, JPEG, atau WEBP.',
             'foto_profil.max' => 'Ukuran foto profil maksimal 2MB.',
@@ -49,7 +49,7 @@ class ProfileController extends Controller
             }
 
             $file = $request->file('foto_profil');
-            $fileName = $user->id_pengguna . '.png';
+            $fileName = $user->id_pengguna.'.png';
             $file->move($uploadDir, $fileName);
         }
 

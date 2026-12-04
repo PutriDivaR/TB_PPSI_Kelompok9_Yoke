@@ -10,6 +10,7 @@ use App\Models\Produk;
 use App\Models\TahunFiskal;
 use App\Models\Wilayah;
 use App\Services\TahunFiskalService;
+use App\Support\PasswordPolicy;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -87,7 +88,7 @@ class AdminPortalController extends Controller
             'nama' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:254', 'unique:pengguna,email'],
             'peran' => ['required', Rule::in(['Admin', 'Distributor', 'Logistik Pusat', 'SAM'])],
-            'kata_sandi' => ['nullable', 'string', 'min:4'],
+            'kata_sandi' => ['nullable', 'string', PasswordPolicy::rule()],
             'id_distributor' => [
                 'exclude_unless:peran,Distributor',
                 'required',
@@ -104,6 +105,7 @@ class AdminPortalController extends Controller
             'id_distributor.required' => 'Pilih perusahaan distributor untuk akun dengan peran Distributor.',
             'id_distributor.exists' => 'Perusahaan distributor yang dipilih tidak ditemukan.',
             'id_distributor.unique' => 'Perusahaan distributor ini sudah memiliki akun. Setiap perusahaan hanya dapat memiliki satu akun distributor.',
+            ...PasswordPolicy::messages('kata_sandi', 'Kata sandi'),
         ]);
 
         $pengguna = DB::transaction(function () use ($nilai) {
@@ -115,7 +117,7 @@ class AdminPortalController extends Controller
             $pengguna = Pengguna::create([
                 'nama' => $nilai['nama'],
                 'email' => $nilai['email'],
-                'kata_sandi' => Hash::make($nilai['kata_sandi'] ?? 'password123'),
+                'kata_sandi' => Hash::make(! empty($nilai['kata_sandi']) ? $nilai['kata_sandi'] : PasswordPolicy::DEFAULT_USER_PASSWORD),
                 'id_peran' => $peran->id_peran,
                 'status_aktif' => true,
                 'id_distributor' => $nilai['id_distributor'] ?? null,
@@ -167,16 +169,14 @@ class AdminPortalController extends Controller
                 'exclude_unless:mode,ganti_pemegang',
                 'required',
                 'string',
-                'min:8',
                 'confirmed',
+                PasswordPolicy::rule(),
             ],
         ], [
             'nama.required' => 'Nama lengkap wajib diisi.',
             'email.required' => 'Alamat email wajib diisi.',
             'email.unique' => 'Alamat email sudah digunakan akun lain.',
-            'kata_sandi.required' => 'Kata sandi pemegang baru wajib diisi.',
-            'kata_sandi.min' => 'Kata sandi pemegang baru minimal 8 karakter.',
-            'kata_sandi.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
+            ...PasswordPolicy::messages('kata_sandi', 'Kata sandi pemegang baru'),
         ]);
 
         $hasil = DB::transaction(function () use ($nilai, $pengguna) {
