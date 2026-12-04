@@ -2,16 +2,20 @@
 
 namespace App\Models;
 
+use App\Notifications\ResetPasswordNotification;
 use Database\Factories\PenggunaFactory;
+use Illuminate\Auth\Passwords\CanResetPassword;
+use Illuminate\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 
-class Pengguna extends Authenticatable
+class Pengguna extends Authenticatable implements CanResetPasswordContract
 {
     /** @use HasFactory<PenggunaFactory> */
-    use HasFactory;
+    use CanResetPassword, HasFactory, Notifiable;
 
     protected $table = 'pengguna';
 
@@ -28,14 +32,19 @@ class Pengguna extends Authenticatable
         return 'kata_sandi';
     }
 
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new ResetPasswordNotification($token));
+    }
+
     public function getFotoProfilUrlAttribute(): string
     {
         $customPath = "uploads/avatars/{$this->id_pengguna}.png";
         if (file_exists(public_path($customPath))) {
-            return asset($customPath) . '?v=' . filemtime(public_path($customPath));
+            return asset($customPath).'?v='.filemtime(public_path($customPath));
         }
 
-        return 'https://ui-avatars.com/api/?name=' . urlencode($this->nama) . '&background=1E293B&color=fff';
+        return 'https://ui-avatars.com/api/?name='.urlencode($this->nama).'&background=1E293B&color=fff';
     }
 
     protected function casts(): array
