@@ -24,13 +24,14 @@
             <span class="text-xs text-slate-500">Permintaan data, penyimpanan, dan ekspor memakai API yang sama dengan frontend modul.</span>
         </div>
 
-        <form id="filter-form" class="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-2 xl:grid-cols-6">
+        <form id="filter-form" novalidate class="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-2 xl:grid-cols-6">
             <div><label for="mulai" class="mb-2 block text-xs font-bold text-slate-600">Tanggal mulai</label><input id="mulai" name="mulai" type="date" value="{{ $start }}" required class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div>
             <div><label for="selesai" class="mb-2 block text-xs font-bold text-slate-600">Tanggal akhir</label><input id="selesai" name="selesai" type="date" value="{{ $end }}" required class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div>
             <div id="distributor-filter-wrap" class="hidden"><label for="filter-distributor" class="mb-2 block text-xs font-bold text-slate-600">Distributor</label><select id="filter-distributor" name="id_distributor" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option value="">Semua distributor</option></select></div>
             <div><label for="fiskal" class="mb-2 block text-xs font-bold text-slate-600">Tahun fiskal</label><select id="fiskal" name="id_tahun_fiskal" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option value="">Rentang tanggal</option></select></div>
             <div><label for="filter-product" class="mb-2 block text-xs font-bold text-slate-600">Produk</label><select id="filter-product" name="id_produk" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option value="">Semua produk</option></select></div>
-            <div class="flex items-end"><button class="w-full rounded-lg bg-red-600 px-4 py-3 text-xs font-bold text-white">Terapkan Filter</button></div>
+            <div class="flex items-end"><button id="apply-filter" type="submit" class="w-full cursor-pointer rounded-lg bg-red-600 px-4 py-3 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60">Terapkan Filter</button></div>
+            <p id="filter-status" role="status" aria-live="polite" class="col-span-full hidden text-sm"></p>
         </form>
 
         <div class="grid gap-4 md:grid-cols-3">
@@ -49,6 +50,21 @@
         </section>
 
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div class="border-b border-slate-100 p-5">
+                <h2 class="text-sm font-bold">Tren stok bulanan</h2>
+                <p class="mt-1 text-xs text-slate-500">Total dari catatan stok terakhir tiap produk dan distributor dalam bulan dan rentang filter. Cakupan bisa berbeda tiap bulan.</p>
+            </div>
+            <div class="p-5">
+                <svg id="stock-trend-chart" viewBox="0 0 760 260" class="h-64 w-full" role="img" aria-label="Grafik stok fisik dan stok layak jual bulanan"></svg>
+                <div class="mt-3 flex flex-wrap gap-5 text-xs text-slate-600">
+                    <span class="inline-flex items-center gap-2"><i class="h-3 w-3 rounded-sm bg-indigo-700"></i>Stok fisik</span>
+                    <span class="inline-flex items-center gap-2"><i class="h-3 w-3 rounded-sm bg-emerald-600"></i>Stok layak jual</span>
+                </div>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-5 py-3">Bulan</th><th class="px-5 py-3">Stok fisik (karton)</th><th class="px-5 py-3">Stok layak jual (karton)</th><th class="px-5 py-3">Cakupan produk × distributor</th></tr></thead><tbody id="stock-trend-body" class="divide-y divide-slate-100"></tbody></table></div>
+        </section>
+
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
             <div class="border-b border-slate-100 p-5"><h2 class="text-sm font-bold">Rekonsiliasi per Distributor & Produk</h2><p class="mt-1 text-xs text-slate-500">Selisih stok layak jual ditandai untuk ditinjau SAM sesuai kebutuhan A2.</p></div>
             <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-4 py-3">Distributor / SKU</th><th class="px-4 py-3">Sell-In</th><th class="px-4 py-3">Sell-Out</th><th class="px-4 py-3">Stok fisik</th><th class="px-4 py-3">Layak jual</th><th class="px-4 py-3">Tanggal stok</th><th class="px-4 py-3">Ekspektasi layak jual</th><th class="px-4 py-3">Selisih</th><th class="px-4 py-3">Status</th></tr></thead><tbody id="summary-body" class="divide-y divide-slate-100"></tbody></table></div>
         </section>
@@ -59,7 +75,8 @@
                 <label class="block text-xs font-semibold" for="sale-product">Produk / SKU</label><select id="sale-product" name="id_produk" required class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option value="">Pilih produk</option></select>
                 <div class="grid gap-4 md:grid-cols-2"><div><label class="mb-2 block text-xs font-semibold" for="sale-date">Tanggal penjualan</label><input id="sale-date" name="tanggal" type="date" required value="{{ now()->format('Y-m-d') }}" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div><div><label class="mb-2 block text-xs font-semibold" for="sale-qty">Jumlah (karton)</label><input id="sale-qty" name="jumlah" type="number" required min="1" step="1" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div></div>
                 <label class="block text-xs font-semibold" for="sale-channel">Kanal</label><select id="sale-channel" name="kanal" required class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option>Retail</option><option>General Trade</option><option>Modern Trade</option></select>
-                <button class="w-full rounded-lg bg-red-600 px-4 py-3 text-xs font-bold text-white">Simpan Sell-Out</button>
+                <button type="submit" class="w-full cursor-pointer rounded-lg bg-red-600 px-4 py-3 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60">Simpan Sell-Out</button>
+                <p data-submit-status role="status" aria-live="polite" class="hidden text-sm"></p>
             </form>
             <form id="stock-form" class="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
                 <h2 class="font-bold">Catat Snapshot Stok</h2><p class="text-xs text-slate-500">Tanggal dan produk yang sama akan memperbarui snapshot.</p>
@@ -67,7 +84,8 @@
                 <label class="block text-xs font-semibold" for="stock-date">Tanggal snapshot</label><input id="stock-date" name="periode" type="date" required value="{{ now()->format('Y-m-d') }}" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm">
                 <div class="grid gap-4 md:grid-cols-2"><div><label class="mb-2 block text-xs font-semibold" for="physical">Stok fisik (karton)</label><input id="physical" name="stok_fisik" type="number" required min="0" step="1" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div><div><label class="mb-2 block text-xs font-semibold" for="saleable">Stok layak jual (karton)</label><input id="saleable" name="stok_layak_jual" type="number" required min="0" step="1" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div></div>
                 <p class="text-xs text-slate-500">0 ≤ stok layak jual ≤ stok fisik. Klaim belum otomatis mengurangi stok.</p>
-                <button class="w-full rounded-lg bg-slate-800 px-4 py-3 text-xs font-bold text-white">Simpan Snapshot</button>
+                <button type="submit" class="w-full cursor-pointer rounded-lg bg-slate-800 px-4 py-3 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60">Simpan Snapshot</button>
+                <p data-submit-status role="status" aria-live="polite" class="hidden text-sm"></p>
             </form>
         </div>
 
@@ -95,7 +113,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const notice = document.getElementById('notice');
     const filterForm = document.getElementById('filter-form');
     const byId = (id) => document.getElementById(id);
-    const state = { role: null, sellOutPage: 1, stockPage: 1, csrf: null };
+    const state = { role: null, sellOutPage: 1, stockPage: 1, appliedFilters: null };
+    let reportRequestId = 0;
+    let pendingFilter = null;
     const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
     const number = (value) => value === null || value === undefined ? '—' : new Intl.NumberFormat('id-ID').format(value);
     const api = async (url, options = {}) => {
@@ -131,8 +151,8 @@ document.addEventListener('DOMContentLoaded', () => {
         <td class="px-4 py-4">${number(row.sell_in)}</td><td class="px-4 py-4">${number(row.sell_out)}</td><td class="px-4 py-4">${number(row.stok_fisik)}</td><td class="px-4 py-4">${number(row.stok_layak_jual)}</td><td class="px-4 py-4">${esc(row.tanggal_stok || '—')}</td><td class="px-4 py-4">${number(row.ekspektasi_layak_jual)}</td><td class="px-4 py-4">${number(row.selisih)}</td><td class="px-4 py-4"><span class="rounded-full bg-slate-100 px-3 py-1 font-semibold">${esc(row.status)}</span></td></tr>`);
     const renderSellOut = (rows) => setRows(byId('sell-out-body'), rows, 'Belum ada transaksi Sell-Out pada filter ini.', (row) => `<tr><td class="px-5 py-4">${esc(row.tanggal)}</td><td class="px-5 py-4">${esc(row.distributor.nama)}</td><td class="px-5 py-4">${esc(row.produk.nama_produk)} <span class="text-slate-500">(${esc(row.produk.kode_sku)})</span></td><td class="px-5 py-4">${esc(row.kanal)}</td><td class="px-5 py-4">${number(row.jumlah)}</td></tr>`);
     const renderStock = (rows) => setRows(byId('stock-body'), rows, 'Belum ada snapshot stok pada filter ini.', (row) => `<tr><td class="px-5 py-4">${esc(row.periode)}</td><td class="px-5 py-4">${esc(row.distributor.nama)}</td><td class="px-5 py-4">${esc(row.produk.nama_produk)} <span class="text-slate-500">(${esc(row.produk.kode_sku)})</span></td><td class="px-5 py-4">${number(row.stok_fisik)}</td><td class="px-5 py-4">${number(row.stok_layak_jual)}</td></tr>`);
-    const renderTrendChart = (items) => {
-        const svg = byId('trend-chart');
+    const renderTrendChart = (chartId, items, series) => {
+        const svg = byId(chartId);
         const ns = 'http://www.w3.org/2000/svg';
         svg.replaceChildren();
         const add = (tag, attrs, value = null) => {
@@ -142,14 +162,14 @@ document.addEventListener('DOMContentLoaded', () => {
             svg.appendChild(element);
             return element;
         };
-        if (!items.length) {
+        if (!items.some((item) => series.some(({ key }) => item[key] != null))) {
             add('text', { x: 380, y: 130, 'text-anchor': 'middle', fill: '#64748b', 'font-size': 14 }, 'Belum ada tren pada periode ini.');
             return;
         }
 
         const width = 760, height = 260, left = 58, right = 18, top = 18, bottom = 50;
         const plotWidth = width - left - right, plotHeight = height - top - bottom;
-        const maxValue = Math.max(1, ...items.flatMap((item) => [Number(item.sell_in) || 0, Number(item.sell_out) || 0]));
+        const maxValue = items.reduce((max, item) => Math.max(max, ...series.map(({ key }) => Number(item[key]) || 0)), 4);
         const step = maxValue / 4;
         for (let tick = 0; tick <= 4; tick++) {
             const value = step * tick;
@@ -161,12 +181,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const barWidth = Math.min(24, cellWidth * 0.28);
         items.forEach((item, index) => {
             const center = left + cellWidth * (index + 0.5);
-            const values = [
-                { value: Number(item.sell_in) || 0, x: center - barWidth - 2, color: '#dc2626', label: 'Sell-In' },
-                { value: Number(item.sell_out) || 0, x: center + 2, color: '#0284c7', label: 'Sell-Out' },
-            ];
-            values.forEach(({ value, x, color, label }) => {
-                const barHeight = (value / maxValue) * plotHeight;
+            series.forEach(({ key, color, label }, position) => {
+                const value = item[key];
+                if (value == null) return;
+                const x = center + (position === 0 ? -barWidth - 2 : 2);
+                const barHeight = Math.max(1, (value / maxValue) * plotHeight);
                 const bar = add('rect', { x, y: top + plotHeight - barHeight, width: barWidth, height: Math.max(0, barHeight), rx: 3, fill: color });
                 const title = document.createElementNS(ns, 'title');
                 title.textContent = `${label} ${item.period}: ${number(value)} karton`;
@@ -179,55 +198,145 @@ document.addEventListener('DOMContentLoaded', () => {
         byId(`${prefix}-page`).textContent = `Halaman ${meta.current_page} dari ${meta.last_page} · ${meta.total} data`;
         byId(`${prefix}-prev`).disabled = meta.current_page <= 1;
         byId(`${prefix}-next`).disabled = meta.current_page >= meta.last_page;
-        byId(`${prefix}-prev`).onclick = () => { setPage(current - 1); load(); };
-        byId(`${prefix}-next`).onclick = () => { setPage(current + 1); load(); };
+        const goToPage = (page) => {
+            if (pendingFilter) return;
+            setPage(page);
+            load().catch((error) => showNotice(error.message));
+        };
+        byId(`${prefix}-prev`).onclick = () => goToPage(current - 1);
+        byId(`${prefix}-next`).onclick = () => goToPage(current + 1);
     };
-    const makeUrl = (path, page = null) => {
-        const params = filters();
+    const makeUrl = (path, filters, page) => {
+        const params = new URLSearchParams(filters);
         if (page) { params.set('page', page); params.set('per_page', 10); }
         return `${path}?${params.toString()}`;
     };
-    const loadReports = async () => {
+    const loadReports = async (params = state.appliedFilters ?? filters()) => {
+        const requestId = ++reportRequestId;
+        const { sellOutPage, stockPage } = state;
         notice.classList.add('hidden');
-        const params = filters();
-        const [dashboard, summary, sellOut, stock] = await Promise.all([
+        const results = await Promise.all([
             api(`/api/v1/reports/dashboard?${params}`),
             api(`/api/v1/reports/summary?${params}`),
-            api(makeUrl('/api/v1/reports/sell-out', state.sellOutPage)),
-            api(makeUrl('/api/v1/reports/stock', state.stockPage)),
-        ]);
+            api(makeUrl('/api/v1/reports/sell-out', params, sellOutPage)),
+            api(makeUrl('/api/v1/reports/stock', params, stockPage)),
+        ]).catch((error) => {
+            if (requestId === reportRequestId) throw error;
+        });
+        if (requestId !== reportRequestId) return;
+        const [dashboard, summary, sellOut, stock] = results;
         byId('total-sell-in').textContent = `${number(dashboard.data.totals.sell_in)} karton`;
         byId('total-sell-out').textContent = `${number(dashboard.data.totals.sell_out)} karton`;
         byId('total-coverage').textContent = `${dashboard.data.totals.products} · ${dashboard.data.totals.distributors}`;
-        renderTrendChart(dashboard.data.trend);
+        renderTrendChart('trend-chart', dashboard.data.trend, [
+            { key: 'sell_in', color: '#dc2626', label: 'Sell-In' },
+            { key: 'sell_out', color: '#0284c7', label: 'Sell-Out' },
+        ]);
+        renderTrendChart('stock-trend-chart', dashboard.data.stock_trend, [
+            { key: 'stok_fisik', color: '#4338ca', label: 'Stok fisik' },
+            { key: 'stok_layak_jual', color: '#059669', label: 'Stok layak jual' },
+        ]);
+        setRows(byId('stock-trend-body'), dashboard.data.stock_trend, 'Belum ada catatan stok.', (item) => `<tr><td class="px-5 py-3">${esc(item.period)}</td><td class="px-5 py-3">${number(item.stok_fisik)}</td><td class="px-5 py-3">${number(item.stok_layak_jual)}</td><td class="px-5 py-3">${number(item.snapshot_count)}</td></tr>`);
         setRows(byId('trend-body'), dashboard.data.trend, 'Belum ada tren pada periode ini.', (item) => `<tr><td class="px-5 py-3">${esc(item.period)}</td><td class="px-5 py-3">${number(item.sell_in)}</td><td class="px-5 py-3">${number(item.sell_out)}</td></tr>`);
         renderSummary(summary.data);
         renderSellOut(sellOut.data);
         renderStock(stock.data);
-        renderPage('sell-out', sellOut.meta, state.sellOutPage, (page) => state.sellOutPage = page, loadReports);
-        renderPage('stock', stock.meta, state.stockPage, (page) => state.stockPage = page, loadReports);
+        renderPage('sell-out', sellOut.meta, sellOutPage, (page) => state.sellOutPage = page, loadReports);
+        renderPage('stock', stock.meta, stockPage, (page) => state.stockPage = page, loadReports);
         byId('export-link').href = `/api/v1/reports/export?${params}`;
         history.replaceState({}, '', `${location.pathname}?${params}`);
+        state.appliedFilters = params;
+        return summary.data.length;
     };
     const submitJson = async (form, endpoint) => {
         const values = Object.fromEntries(new FormData(form).entries());
         for (const name of ['id_produk', 'jumlah', 'stok_fisik', 'stok_layak_jual']) if (values[name] !== undefined) values[name] = Number(values[name]);
         const csrf = await api('/api/v1/auth/csrf');
         await api(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf.csrf_token }, body: JSON.stringify(values) });
-        showNotice('Data tersimpan melalui API Pelaporan.', true);
-        await loadReports();
     };
     filterForm.addEventListener('submit', async (event) => {
-        event.preventDefault(); state.sellOutPage = 1; state.stockPage = 1;
-        try { await loadReports(); } catch (error) { showNotice(error.message); }
+        event.preventDefault();
+        const button = byId('apply-filter');
+        if (button.disabled) return;
+
+        const message = byId('filter-status');
+        const showFilterStatus = (text, error = false) => {
+            message.textContent = text;
+            message.className = `col-span-full text-sm ${error ? 'text-red-700' : 'text-slate-700'}`;
+        };
+        const params = filters();
+        const start = params.get('mulai');
+        const end = params.get('selesai');
+        if (!start || !end) {
+            showFilterStatus('Isi tanggal mulai dan tanggal akhir.', true);
+            byId(start ? 'selesai' : 'mulai').focus();
+            return;
+        }
+        if (start > end) {
+            showFilterStatus('Tanggal akhir harus sama atau setelah tanggal mulai.', true);
+            byId('selesai').focus();
+            return;
+        }
+
+        const previousPages = [state.sellOutPage, state.stockPage];
+        state.sellOutPage = 1;
+        state.stockPage = 1;
+        button.disabled = true;
+        showFilterStatus('Memuat laporan…');
+        pendingFilter = loadReports(params);
+        try {
+            const count = await pendingFilter;
+            showFilterStatus(`Filter diterapkan untuk ${start} sampai ${end}. ${count ? `${count} baris rekonsiliasi.` : 'Tidak ada data untuk filter ini.'}`);
+        } catch (error) {
+            [state.sellOutPage, state.stockPage] = previousPages;
+            showFilterStatus(error.message, true);
+        } finally {
+            pendingFilter = null;
+            button.disabled = false;
+        }
     });
     byId('fiskal').addEventListener('change', (event) => {
         const option = event.target.selectedOptions[0];
         if (option.dataset.start) byId('mulai').value = option.dataset.start;
         if (option.dataset.end) byId('selesai').value = option.dataset.end;
     });
-    byId('sell-out-form').addEventListener('submit', async (event) => { event.preventDefault(); try { await submitJson(event.currentTarget, '/api/v1/reports/sell-out'); } catch (error) { showNotice(error.message); } });
-    byId('stock-form').addEventListener('submit', async (event) => { event.preventDefault(); try { await submitJson(event.currentTarget, '/api/v1/reports/stock'); } catch (error) { showNotice(error.message); } });
+    const bindEntryForm = (formId, endpoint, successMessage) => {
+        const form = byId(formId);
+        const button = form.querySelector('button[type="submit"]');
+        const status = form.querySelector('[data-submit-status]');
+        const showStatus = (message, error = false) => {
+            status.textContent = message;
+            status.className = `text-sm ${error ? 'text-red-700' : 'text-slate-700'}`;
+        };
+        form.addEventListener('invalid', () => {
+            showStatus('Lengkapi produk, tanggal, dan jumlah sesuai petunjuk pada kolom.', true);
+        }, true);
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            if (button.disabled) return;
+            button.disabled = true;
+            showStatus('Menyimpan…');
+            try {
+                await submitJson(form, endpoint);
+                if (form.elements.jumlah) form.elements.jumlah.value = '';
+                showStatus(successMessage);
+                try {
+                    if (pendingFilter) await pendingFilter.catch(() => {});
+                    state.sellOutPage = 1;
+                    state.stockPage = 1;
+                    await loadReports();
+                } catch {
+                    showStatus(`${successMessage} Muat ulang halaman untuk memperbarui laporan.`);
+                }
+            } catch (error) {
+                showStatus(error.message, true);
+            } finally {
+                button.disabled = false;
+            }
+        });
+    };
+    bindEntryForm('sell-out-form', '/api/v1/reports/sell-out', 'Sell-Out berhasil disimpan.');
+    bindEntryForm('stock-form', '/api/v1/reports/stock', 'Snapshot stok berhasil disimpan.');
 
     (async () => {
         try {
@@ -242,6 +351,10 @@ document.addEventListener('DOMContentLoaded', () => {
             fillSelect(byId('filter-product'), products, (item) => item.id, (item) => `${item.sku} — ${item.name}`, 'Semua produk');
             fillSelect(byId('sale-product'), products, (item) => item.id, (item) => `${item.sku} — ${item.name}`, 'Pilih produk');
             fillSelect(byId('stock-product'), products, (item) => item.id, (item) => `${item.sku} — ${item.name}`, 'Pilih produk');
+            if (products.length === 1 && productsPayload.meta?.total === 1) {
+                byId('sale-product').value = products[0].id;
+                byId('stock-product').value = products[0].id;
+            }
             byId('fiskal').innerHTML = '<option value="">Rentang tanggal</option>' + years.map((year) => `<option value="${year.id_tahun_fiskal}" data-start="${esc(String(year.tanggal_mulai).slice(0,10))}" data-end="${esc(String(year.tanggal_selesai).slice(0,10))}">${esc(String(year.tanggal_mulai).slice(0,4))}/${esc(String(year.tanggal_selesai).slice(0,4))}</option>`).join('');
             if (['Admin', 'Logistik Pusat', 'SAM'].includes(profile.role)) {
                 const distributors = await api('/api/v1/reference/distributors?per_page=100');

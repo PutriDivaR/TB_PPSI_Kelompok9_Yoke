@@ -86,8 +86,8 @@
                         <i class="fa-solid fa-truck-fast w-4 {{ request()->routeIs('monitoring.*') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Monitoring Pengiriman Area</span>
                     </a>
-                    <a href="#" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 text-slate-300">
-                        <i class="fa-solid fa-chart-pie w-4 text-slate-400"></i>
+                    <a href="{{ route('pelaporan.index') }}" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 {{ request()->routeIs('pelaporan.*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'text-slate-300' }}">
+                        <i class="fa-solid fa-chart-pie w-4 {{ request()->routeIs('pelaporan.*') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Laporan Penjualan Area</span>
                     </a>
                 </div>
@@ -145,7 +145,7 @@
             </div>
             @endif
 
-            @if(in_array($currentRole, ['distributor', 'logistik', 'sam', 'admin']))
+            @if(in_array($currentRole, ['distributor', 'logistik', 'admin']))
             <div>
                 <div class="text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-2 px-2">Laporan</div>
                 <a href="{{ route('pelaporan.index') }}" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 {{ request()->routeIs('pelaporan.*') ? 'bg-slate-800 text-white border-l-4 border-red-500' : '' }}">

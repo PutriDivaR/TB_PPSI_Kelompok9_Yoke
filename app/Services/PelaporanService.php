@@ -13,10 +13,13 @@ use Illuminate\Support\Facades\DB;
 class PelaporanService
 {
     /** @return Collection<int, array<string,mixed>> */
-    public function summary(string $start, string $end, ?int $distributorId, ?int $productId = null): Collection
+    public function summary(string $start, string $end, ?int $distributorId, ?int $productId = null, bool $samAreaOnly = false): Collection
     {
         $endTime = CarbonImmutable::parse($end)->endOfDay()->toDateTimeString();
-        $distributors = Distributor::query()->when($distributorId, fn ($q) => $q->whereKey($distributorId))->with('wilayah')->get()->keyBy('id_distributor');
+        $distributors = Distributor::query()
+            ->when($samAreaOnly, fn ($query) => $query->inSamArea())
+            ->when($distributorId, fn ($query) => $query->whereKey($distributorId))
+            ->with('wilayah')->get()->keyBy('id_distributor');
         $ids = $distributors->keys();
         $sellIn = DB::table('sell_in as si')
             ->join('detail_pengiriman as dg', 'dg.id_detail_pengiriman', '=', 'si.id_detail_pengiriman')

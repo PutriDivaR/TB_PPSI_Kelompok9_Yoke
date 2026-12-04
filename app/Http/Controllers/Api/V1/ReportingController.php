@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\Distributor;
 use App\Models\LogAktivitas;
 use App\Models\SellOut;
 use App\Models\StokGudang;
@@ -19,9 +20,10 @@ class ReportingController extends Controller
 {
     public function dashboard(Request $request, PelaporanService $reports): JsonResponse
     {
-        [$start, $end, $distributorId, $productId] = $this->filters($request);
-        $summary = $reports->summary($start, $end, $distributorId, $productId);
+        [$start, $end, $distributorId, $productId, $samAreaOnly] = $this->filters($request);
+        $summary = $reports->summary($start, $end, $distributorId, $productId, $samAreaOnly);
         $sellOut = SellOut::query()->whereDate('tanggal', '>=', $start)->whereDate('tanggal', '<=', $end)
+            ->when($samAreaOnly, fn ($query) => $query->whereIn('id_distributor', Distributor::query()->inSamArea()->select('id_distributor')))
             ->when($distributorId, fn ($query) => $query->where('id_distributor', $distributorId))
             ->when($productId, fn ($query) => $query->where('id_produk', $productId));
         $sellInQuery = DB::table('sell_in as si')
@@ -30,6 +32,7 @@ class ReportingController extends Controller
             ->join('purchase_order as po', 'po.id_po', '=', 'dp.id_po')
             ->join('forecast as f', 'f.id_forecast', '=', 'po.id_forecast')
             ->whereDate('si.tanggal', '>=', $start)->whereDate('si.tanggal', '<=', $end)
+            ->when($samAreaOnly, fn ($query) => $query->whereIn('f.id_distributor', Distributor::query()->inSamArea()->select('id_distributor')))
             ->when($distributorId, fn ($query) => $query->where('f.id_distributor', $distributorId))
             ->when($productId, fn ($query) => $query->where('dp.id_produk', $productId));
         $monthExpression = DB::connection()->getDriverName() === 'sqlite'
@@ -46,6 +49,14 @@ class ReportingController extends Controller
             $periods->push($month->format('Y-m'));
             $month = $month->addMonth();
         }
+        $stockByMonth = StokGudang::query()
+            ->whereDate('periode', '>=', $start)->whereDate('periode', '<=', $end)
+            ->when($samAreaOnly, fn ($query) => $query->whereIn('id_distributor', Distributor::query()->inSamArea()->select('id_distributor')))
+            ->when($distributorId, fn ($query) => $query->where('id_distributor', $distributorId))
+            ->when($productId, fn ($query) => $query->where('id_produk', $productId))
+            ->orderByDesc('periode')
+            ->get(['id_distributor', 'id_produk', 'periode', 'stok_fisik', 'stok_layak_jual'])
+            ->groupBy(fn (StokGudang $row) => $row->periode->format('Y-m'));
 
         return response()->json(['data' => [
             'period' => ['start' => $start, 'end' => $end],
@@ -60,14 +71,25 @@ class ReportingController extends Controller
                 'sell_in' => (int) ($trendIn[$period]->quantity ?? 0),
                 'sell_out' => (int) ($trendOut[$period]->quantity ?? 0),
             ])->values(),
+            'stock_trend' => $periods->map(function (string $period) use ($stockByMonth): array {
+                $latest = $stockByMonth->get($period, collect())
+                    ->unique(fn (StokGudang $row) => $row->id_distributor.':'.$row->id_produk);
+
+                return [
+                    'period' => $period,
+                    'stok_fisik' => $latest->isEmpty() ? null : $latest->sum('stok_fisik'),
+                    'stok_layak_jual' => $latest->isEmpty() ? null : $latest->sum('stok_layak_jual'),
+                    'snapshot_count' => $latest->count(),
+                ];
+            })->values(),
             'stock_reconciliation' => $summary,
         ]]);
     }
 
     public function summary(Request $request, PelaporanService $reports): JsonResponse
     {
-        [$start, $end, $distributorId, $productId] = $this->filters($request);
-        $rows = $reports->summary($start, $end, $distributorId, $productId);
+        [$start, $end, $distributorId, $productId, $samAreaOnly] = $this->filters($request);
+        $rows = $reports->summary($start, $end, $distributorId, $productId, $samAreaOnly);
 
         return response()->json(['data' => $rows, 'meta' => [
             'period' => ['start' => $start, 'end' => $end],
@@ -77,10 +99,12 @@ class ReportingController extends Controller
 
     public function sellOutHistory(Request $request): JsonResponse
     {
-        [$start, $end, $distributorId, $productId] = $this->filters($request);
+        [$start, $end, $distributorId, $productId, $samAreaOnly] = $this->filters($request);
         $rows = SellOut::query()
             ->with(['distributor:id_distributor,nama', 'produk:id_produk,kode_sku,nama_produk'])
-            ->whereBetween('tanggal', [$start, $end])
+            ->where('tanggal', '>=', $start)
+            ->where('tanggal', '<', CarbonImmutable::parse($end)->addDay()->toDateString())
+            ->when($samAreaOnly, fn ($query) => $query->whereIn('id_distributor', Distributor::query()->inSamArea()->select('id_distributor')))
             ->when($distributorId, fn ($query) => $query->where('id_distributor', $distributorId))
             ->when($productId, fn ($query) => $query->where('id_produk', $productId))
             ->orderByDesc('tanggal')->orderByDesc('id_sell_out')
@@ -101,10 +125,12 @@ class ReportingController extends Controller
 
     public function stockHistory(Request $request): JsonResponse
     {
-        [$start, $end, $distributorId, $productId] = $this->filters($request);
+        [$start, $end, $distributorId, $productId, $samAreaOnly] = $this->filters($request);
         $rows = StokGudang::query()
             ->with(['distributor:id_distributor,nama', 'produk:id_produk,kode_sku,nama_produk'])
-            ->whereBetween('periode', [$start, $end])
+            ->where('periode', '>=', $start)
+            ->where('periode', '<', CarbonImmutable::parse($end)->addDay()->toDateString())
+            ->when($samAreaOnly, fn ($query) => $query->whereIn('id_distributor', Distributor::query()->inSamArea()->select('id_distributor')))
             ->when($distributorId, fn ($query) => $query->where('id_distributor', $distributorId))
             ->when($productId, fn ($query) => $query->where('id_produk', $productId))
             ->orderByDesc('periode')->orderByDesc('id_stok')
@@ -180,8 +206,8 @@ class ReportingController extends Controller
 
     public function export(Request $request, PelaporanService $reports): StreamedResponse
     {
-        [$start, $end, $distributorId, $productId] = $this->filters($request);
-        $rows = $reports->summary($start, $end, $distributorId, $productId);
+        [$start, $end, $distributorId, $productId, $samAreaOnly] = $this->filters($request);
+        $rows = $reports->summary($start, $end, $distributorId, $productId, $samAreaOnly);
 
         return response()->streamDownload(function () use ($rows) {
             $output = fopen('php://output', 'w');
@@ -196,7 +222,7 @@ class ReportingController extends Controller
         }, 'laporan-yoke-'.$start.'-'.$end.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    /** @return array{string, string, ?int, ?int} */
+    /** @return array{string, string, ?int, ?int, bool} */
     private function filters(Request $request): array
     {
         $values = $request->validate([
@@ -217,13 +243,20 @@ class ReportingController extends Controller
 
         $distributorId = isset($values['id_distributor']) ? (int) $values['id_distributor'] : null;
         $user = $request->user();
-        if ($user->peran->nama_peran === 'Distributor') {
+        $role = mb_strtolower(trim((string) $user->peran?->nama_peran));
+        if ($role === 'distributor') {
             abort_unless($user->id_distributor, 422, 'Akun tidak terhubung ke perusahaan Distributor.');
             abort_if($distributorId && $distributorId !== (int) $user->id_distributor, 403, 'Anda hanya dapat melihat data perusahaan sendiri.');
             $distributorId = (int) $user->id_distributor;
         }
 
-        return [$start, $end, $distributorId, isset($values['id_produk']) ? (int) $values['id_produk'] : null];
+        $samAreaOnly = $role === 'sam';
+        if ($samAreaOnly && $distributorId !== null) {
+            abort_unless(Distributor::query()->inSamArea()->whereKey($distributorId)->exists(), 403,
+                'Distributor berada di luar wilayah Anda.');
+        }
+
+        return [$start, $end, $distributorId, isset($values['id_produk']) ? (int) $values['id_produk'] : null, $samAreaOnly];
     }
 
     private function perPage(Request $request): int

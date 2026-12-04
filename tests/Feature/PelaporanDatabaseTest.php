@@ -18,6 +18,7 @@ use App\Models\SellIn;
 use App\Models\SellOut;
 use App\Models\StokGudang;
 use App\Models\TahunFiskal;
+use App\Models\Wilayah;
 use App\Services\PelaporanService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
@@ -140,6 +141,64 @@ class PelaporanDatabaseTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/v1/reports/summary?id_distributor='.$other->getKey())
             ->assertForbidden();
+    }
+
+    public function test_sam_reports_and_distributor_options_are_limited_to_its_area(): void
+    {
+        $outsideRegion = Wilayah::factory()->create(['nama_wilayah' => 'Riau']);
+        $samRegion = Wilayah::factory()->create(['nama_wilayah' => 'Sumatera Barat']);
+        $outside = Distributor::factory()->create(['id_wilayah' => $outsideRegion->getKey(), 'nama' => 'Distributor Luar Wilayah']);
+        $inside = Distributor::factory()->create(['id_wilayah' => $samRegion->getKey(), 'nama' => 'Distributor Wilayah SAM']);
+        $product = Produk::factory()->create();
+        $sam = Pengguna::factory()->create(['id_peran' => Peran::factory()->create(['nama_peran' => 'SAM'])->getKey()]);
+
+        foreach ([[$inside, 7], [$outside, 100]] as [$distributor, $quantity]) {
+            $forecast = Forecast::factory()->create(['id_distributor' => $distributor->getKey()]);
+            $po = PurchaseOrder::factory()->create(['id_forecast' => $forecast->getKey()]);
+            $poLine = DetailPo::factory()->create(['id_po' => $po->getKey(), 'id_produk' => $product->getKey()]);
+            $shipment = Pengiriman::factory()->create(['id_po' => $po->getKey()]);
+            $shipmentLine = DetailPengiriman::factory()->create(['id_pengiriman' => $shipment->getKey(), 'id_detail_po' => $poLine->getKey(), 'jumlah_dikirim' => $quantity]);
+            SellIn::factory()->create(['id_detail_pengiriman' => $shipmentLine->getKey(), 'jumlah' => $quantity, 'tanggal' => '2026-11-12']);
+            SellOut::factory()->create(['id_distributor' => $distributor->getKey(), 'id_produk' => $product->getKey(), 'jumlah' => $quantity, 'tanggal' => '2026-11-12']);
+            StokGudang::factory()->create([
+                'id_distributor' => $distributor->getKey(), 'id_produk' => $product->getKey(),
+                'periode' => '2026-11-13', 'stok_fisik' => $quantity + 2, 'stok_layak_jual' => $quantity,
+            ]);
+        }
+        StokGudang::factory()->create([
+            'id_distributor' => $inside->getKey(), 'id_produk' => $product->getKey(),
+            'periode' => '2026-11-12', 'stok_fisik' => 40, 'stok_layak_jual' => 40,
+        ]);
+
+        $this->actingAs($sam)->get('/pelaporan')->assertOk()->assertSee('Laporan Penjualan Area');
+        $this->getJson('/api/v1/reference/distributors')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $inside->getKey());
+
+        $this->getJson('/api/v1/reports/dashboard')->assertOk()
+            ->assertJsonPath('data.totals.sell_in', 7)
+            ->assertJsonPath('data.totals.sell_out', 7)
+            ->assertJsonPath('data.trend.0.sell_in', 7)
+            ->assertJsonPath('data.trend.0.sell_out', 7)
+            ->assertJsonPath('data.stock_trend.0.stok_fisik', 9)
+            ->assertJsonPath('data.stock_trend.0.stok_layak_jual', 7)
+            ->assertJsonPath('data.stock_trend.0.snapshot_count', 1)
+            ->assertJsonCount(1, 'data.stock_reconciliation');
+
+        $this->getJson('/api/v1/reports/dashboard?mulai=2026-10-01&selesai=2026-11-12&id_produk='.$product->getKey())->assertOk()
+            ->assertJsonPath('data.stock_trend.0.stok_fisik', null)
+            ->assertJsonPath('data.stock_trend.1.stok_fisik', 40);
+
+        foreach (['summary' => 1, 'sell-out' => 1, 'stock' => 2] as $report => $count) {
+            $this->getJson('/api/v1/reports/'.$report)->assertOk()->assertJsonCount($count, 'data')
+                ->assertDontSee($outside->nama);
+        }
+
+        $export = $this->get('/api/v1/reports/export')->assertOk()->streamedContent();
+        $this->assertStringContainsString($inside->nama, $export);
+        $this->assertStringNotContainsString($outside->nama, $export);
+        foreach (['dashboard', 'summary', 'sell-out', 'stock', 'export'] as $report) {
+            $this->getJson('/api/v1/reports/'.$report.'?id_distributor='.$outside->getKey())->assertForbidden();
+        }
     }
 
     public function test_reporting_api_persists_sell_out_and_stock_for_the_authenticated_company(): void
