@@ -590,23 +590,6 @@
                             @endforeach
                         </div>
 
-                        @if($nextStageName === 'Muat di Pelabuhan Asal')
-                            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                                <p class="sm:col-span-2 text-xs text-amber-900 font-medium">
-                                    <i class="fa-solid fa-file-invoice mr-1"></i>
-                                    Saat barang berangkat dari pabrik, isi dokumen Sell-In. Tanggalnya mengikuti waktu kejadian di bawah.
-                                </p>
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor Invoice <span class="text-red-500">*</span></label>
-                                    <input name="nomor_invoice" maxlength="60" required value="{{ old('nomor_invoice') }}" class="w-full text-xs rounded-lg border-slate-300 bg-white py-2 px-3 focus:ring-red-500 focus:border-red-500" placeholder="Contoh: INV-YFI-2026-001">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nomor DO <span class="text-red-500">*</span></label>
-                                    <input name="nomor_do" maxlength="60" required value="{{ old('nomor_do') }}" class="w-full text-xs rounded-lg border-slate-300 bg-white py-2 px-3 focus:ring-red-500 focus:border-red-500" placeholder="Contoh: DO-YFI-2026-001">
-                                </div>
-                            </div>
-                        @endif
-
                         @if($maxUrutan == 6)
                             <div class="mt-3 p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-3">
                                 <i class="fa-solid fa-clock-rotate-left text-amber-600 text-lg mt-0.5"></i>

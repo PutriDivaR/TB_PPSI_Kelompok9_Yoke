@@ -196,6 +196,77 @@
         </div>
     </div>
 
+    @if($currentRole === 'distributor' && $shipment->status === 'Selesai' && $shipment->penerimaan_lengkap && $shipment->penerimaanBarangRecord)
+        @php
+            $receipt = $shipment->penerimaanBarangRecord;
+            $receiptItems = $receipt->detailPenerimaanRecordsAsPenerimaan;
+        @endphp
+        <section class="space-y-3 rounded-xl border border-emerald-200 bg-white p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-bold">Tanda Terima Barang Elektronik (Electronic GRN)</h2>
+                <span class="rounded bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">GRN-{{ $receipt->tanggal_terima->format('Y') }}-{{ str_pad($shipment->id_pengiriman, 5, '0', STR_PAD_LEFT) }}</span>
+            </div>
+            <p class="text-sm">{{ $shipment->po->forecast->distributor->nama }} · {{ $receipt->tanggal_terima->translatedFormat('d M Y H:i') }} WIB</p>
+            <p class="text-sm">PO {{ $shipment->po->nomor_po }} · Kontainer {{ $shipment->nomor_kontainer }}</p>
+            <p class="text-sm">Diterima {{ number_format($receiptItems->sum('jumlah_diterima'), 0, ',', '.') }} karton · Kondisi baik {{ number_format($receiptItems->sum('jumlah_baik'), 0, ',', '.') }} karton</p>
+        </section>
+    @endif
+
+    @if($shipment->penerimaanBarangRecord && $shipment->status === 'Selesai')
+        @php
+            $receipt = $shipment->penerimaanBarangRecord;
+            $receivedByItem = $receipt->detailPenerimaanRecordsAsPenerimaan->keyBy('id_detail_pengiriman');
+            $invoiceRows = $shipment->detailPengirimanRecords->flatMap->sellInRecords;
+        @endphp
+        <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+            <h2 class="text-base font-bold">Invoice Sell-In</h2>
+            @if($invoiceRows->isNotEmpty())
+                <ul class="space-y-2 text-sm">
+                    @foreach($invoiceRows->groupBy(fn ($row) => $row->nomor_invoice.'|'.$row->tanggal->toDateString()) as $rows)
+                        @php $invoice = $rows->first(); @endphp
+                        <li>{{ $invoice->nomor_invoice ?? 'Nomor invoice belum tercatat' }} · DO {{ $invoice->nomor_do ?? '—' }} · {{ $invoice->tanggal->translatedFormat('d M Y') }} · {{ number_format($rows->sum('jumlah'), 0, ',', '.') }} karton</li>
+                    @endforeach
+                </ul>
+            @elseif($currentRole === 'logistik')
+                <p class="text-sm text-slate-600">Isi sesuai invoice yang sudah diterbitkan. Masukkan 0 untuk produk yang tidak ditagihkan.</p>
+                <form method="POST" action="{{ route('monitoring.invoice.store', $shipment) }}" class="space-y-4">
+                    @csrf
+                    @if($errors->any())
+                        <ul class="space-y-1 text-sm text-red-700">
+                            @foreach($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <label class="text-sm">Nomor invoice
+                            <input name="nomor_invoice" value="{{ old('nomor_invoice') }}" maxlength="60" required class="mt-1 w-full rounded-lg border-slate-300">
+                        </label>
+                        <label class="text-sm">Nomor DO
+                            <input name="nomor_do" value="{{ old('nomor_do') }}" maxlength="60" required class="mt-1 w-full rounded-lg border-slate-300">
+                        </label>
+                        <label class="text-sm">Tanggal invoice
+                            <input name="tanggal_invoice" type="date" value="{{ old('tanggal_invoice') }}" min="{{ $receipt->tanggal_terima->toDateString() }}" max="{{ now()->toDateString() }}" required class="mt-1 w-full rounded-lg border-slate-300">
+                        </label>
+                    </div>
+                    @foreach($shipment->detailPengirimanRecords as $item)
+                        @php $received = $receivedByItem->get($item->getKey()); @endphp
+                        @if($received && $received->jumlah_diterima > 0)
+                            <input type="hidden" name="items[{{ $loop->index }}][id_detail_pengiriman]" value="{{ $item->getKey() }}">
+                            <label class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                <span>{{ $item->detailPo?->produk?->nama_produk }} · {{ $received->jumlah_diterima }} karton diterima</span>
+                                <input aria-label="Jumlah ditagih untuk {{ $item->detailPo?->produk?->nama_produk }}" name="items[{{ $loop->index }}][jumlah_ditagih]" type="number" min="0" max="{{ $received->jumlah_diterima }}" value="{{ old('items.'.$loop->index.'.jumlah_ditagih') }}" placeholder="Karton ditagih" required class="w-40 rounded-lg border-slate-300">
+                            </label>
+                        @endif
+                    @endforeach
+                    <button type="submit" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">Simpan Invoice Sell-In</button>
+                </form>
+            @else
+                <p class="text-sm text-slate-600">Invoice belum dicatat.</p>
+            @endif
+        </section>
+    @endif
+
     <!-- DAFTAR BARANG DALAM KONTAINER (TABLE) -->
     <div class="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div class="p-5 border-b border-slate-200/80 flex items-center justify-between">

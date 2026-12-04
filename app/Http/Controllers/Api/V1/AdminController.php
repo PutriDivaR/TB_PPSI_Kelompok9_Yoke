@@ -109,7 +109,7 @@ class AdminController extends Controller
         return DistributorResource::collection(
             Distributor::query()->with('wilayah')
                 ->when(mb_strtolower(trim((string) $request->user()->peran?->nama_peran)) === 'sam', fn ($query) => $query->inSamArea())
-                ->orderBy('nama')->paginate(max(1, min($request->integer('per_page', 50), 100)))
+                ->orderBy('nama')->orderBy('id_distributor')->paginate(max(1, min($request->integer('per_page', 50), 100)))
         )->response();
     }
 

@@ -97,6 +97,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('/store', 'store')->name('store');
             Route::get('/update/{id}', 'updateStatus')->whereNumber('id')->name('update');
             Route::post('/milestone/{id}', 'storeMilestone')->whereNumber('id')->name('milestone.store');
+            Route::post('/{shipment}/invoice', 'storeInvoice')->whereNumber('shipment')->name('invoice.store');
         });
         Route::middleware('role:distributor')->group(function () {
             Route::get('/konfirmasi/{id}', 'konfirmasi')->whereNumber('id')->name('konfirmasi');
@@ -141,7 +142,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/pelaporan', [PelaporanController::class, 'index'])
-        ->middleware('role:admin,distributor,logistik pusat,sam')
+        ->middleware('role:distributor,sam')
         ->name('pelaporan.index');
     Route::get('/integrasi-database/status', [PelaporanController::class, 'databaseStatus'])->name('database.status');
 

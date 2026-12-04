@@ -85,11 +85,13 @@ class PelaporanService
                 'tanggal_stok' => $closing?->periode->format('Y-m-d'),
                 'ekspektasi_layak_jual' => $expected,
                 'selisih' => $gap,
-                'status' => $expected === null
-                    ? 'Perlu saldo awal'
-                    : (! $isClosingDate
-                        ? 'Perlu stok akhir periode'
-                        : ($gap === 0 ? 'Sesuai' : 'Perlu pemeriksaan SAM')),
+                'status' => match (true) {
+                    $expected === null => 'Perlu saldo awal',
+                    $expected < 0 => 'Stok hasil hitung negatif',
+                    ! $isClosingDate => 'Perlu stok akhir periode',
+                    $gap === 0 => 'Sesuai',
+                    default => 'Perlu pemeriksaan SAM',
+                },
             ];
         })->values();
     }

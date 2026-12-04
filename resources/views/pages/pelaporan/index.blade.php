@@ -6,11 +6,13 @@
 <div id="pelaporan-app" class="space-y-6" data-start="{{ $start }}" data-end="{{ $end }}">
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Modul Pelaporan · MHD. Hasbi</p>
-            <h1 class="mt-2 text-2xl font-bold text-slate-900">Ringkasan Penjualan & Stok</h1>
-            <p class="mt-2 text-sm text-slate-500">Data dan transaksi dimuat melalui API Pelaporan Waypoint.</p>
+            <h1 class="text-2xl font-bold text-slate-900">Pelaporan Penjualan & Stok</h1>
+            <p id="report-scope" class="mt-2 text-sm text-slate-500"></p>
         </div>
-        <a id="export-link" href="#" class="rounded-lg bg-red-600 px-5 py-3 text-xs font-bold text-white hover:bg-red-700">Ekspor CSV</a>
+        <div id="report-actions" class="hidden flex-wrap gap-2">
+            <a id="print-link" target="_blank" rel="noopener" class="rounded-lg border border-slate-300 bg-white px-5 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50">Cetak / Simpan PDF</a>
+            <a id="export-link" class="rounded-lg bg-red-600 px-5 py-3 text-xs font-bold text-white hover:bg-red-700">Ekspor CSV</a>
+        </div>
     </div>
 
     <div id="notice" class="hidden rounded-xl border p-4 text-sm" role="status"></div>
@@ -19,11 +21,6 @@
     </div>
 
     <div id="report-content" class="hidden space-y-6">
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm">
-            <span id="actor-label" class="font-semibold text-slate-700"></span>
-            <span class="text-xs text-slate-500">Permintaan data, penyimpanan, dan ekspor memakai API yang sama dengan frontend modul.</span>
-        </div>
-
         <form id="filter-form" novalidate class="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-2 xl:grid-cols-6">
             <div><label for="mulai" class="mb-2 block text-xs font-bold text-slate-600">Tanggal mulai</label><input id="mulai" name="mulai" type="date" value="{{ $start }}" required class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div>
             <div><label for="selesai" class="mb-2 block text-xs font-bold text-slate-600">Tanggal akhir</label><input id="selesai" name="selesai" type="date" value="{{ $end }}" required class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div>
@@ -35,7 +32,7 @@
         </form>
 
         <div class="grid gap-4 md:grid-cols-3">
-            <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-IN</p><p id="total-sell-in" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton dikirim dari pabrik kepada distributor</p></article>
+            <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-IN</p><p id="total-sell-in" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton menurut catatan invoice penjualan</p></article>
             <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">SELL-OUT</p><p id="total-sell-out" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Karton terjual distributor</p></article>
             <article class="rounded-xl border border-slate-200 bg-white p-6"><p class="text-xs font-bold text-slate-500">CAKUPAN</p><p id="total-coverage" class="mt-4 text-3xl font-bold">—</p><p class="mt-2 text-xs text-slate-500">Produk · distributor</p></article>
         </div>
@@ -65,7 +62,7 @@
         </section>
 
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div class="border-b border-slate-100 p-5"><h2 class="text-sm font-bold">Rekonsiliasi per Distributor & Produk</h2><p class="mt-1 text-xs text-slate-500">Selisih stok layak jual ditandai untuk ditinjau SAM sesuai kebutuhan A2.</p></div>
+            <div class="border-b border-slate-100 p-5"><h2 class="text-sm font-bold">Rekonsiliasi per Distributor & Produk</h2><p class="mt-1 text-xs text-slate-500">Jika stok hasil hitung negatif, periksa saldo awal, penerimaan baik, dan Sell-Out yang tercatat.</p></div>
             <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-4 py-3">Distributor / SKU</th><th class="px-4 py-3">Sell-In</th><th class="px-4 py-3">Sell-Out</th><th class="px-4 py-3">Stok fisik</th><th class="px-4 py-3">Layak jual</th><th class="px-4 py-3">Tanggal stok</th><th class="px-4 py-3">Ekspektasi layak jual</th><th class="px-4 py-3">Selisih</th><th class="px-4 py-3">Status</th></tr></thead><tbody id="summary-body" class="divide-y divide-slate-100"></tbody></table></div>
         </section>
 
@@ -79,12 +76,12 @@
                 <p data-submit-status role="status" aria-live="polite" class="hidden text-sm"></p>
             </form>
             <form id="stock-form" class="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
-                <h2 class="font-bold">Catat Snapshot Stok</h2><p class="text-xs text-slate-500">Tanggal dan produk yang sama akan memperbarui snapshot.</p>
+                <h2 class="font-bold">Catat Stok Gudang</h2><p class="text-xs text-slate-500">Masukkan hasil hitung gudang. Catatan produk pada tanggal yang sama akan diperbarui.</p>
                 <label class="block text-xs font-semibold" for="stock-product">Produk / SKU</label><select id="stock-product" name="id_produk" required class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"><option value="">Pilih produk</option></select>
-                <label class="block text-xs font-semibold" for="stock-date">Tanggal snapshot</label><input id="stock-date" name="periode" type="date" required value="{{ now()->format('Y-m-d') }}" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm">
+                <label class="block text-xs font-semibold" for="stock-date">Tanggal pengecekan stok</label><input id="stock-date" name="periode" type="date" required value="{{ now()->format('Y-m-d') }}" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm">
                 <div class="grid gap-4 md:grid-cols-2"><div><label class="mb-2 block text-xs font-semibold" for="physical">Stok fisik (karton)</label><input id="physical" name="stok_fisik" type="number" required min="0" step="1" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div><div><label class="mb-2 block text-xs font-semibold" for="saleable">Stok layak jual (karton)</label><input id="saleable" name="stok_layak_jual" type="number" required min="0" step="1" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm"></div></div>
-                <p class="text-xs text-slate-500">0 ≤ stok layak jual ≤ stok fisik. Klaim belum otomatis mengurangi stok.</p>
-                <button type="submit" class="w-full cursor-pointer rounded-lg bg-slate-800 px-4 py-3 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60">Simpan Snapshot</button>
+                <p class="text-xs text-slate-500">Stok layak jual paling banyak sama dengan stok fisik. Sistem memakai jumlah barang baik yang diterima untuk menghitung ekspektasi stok.</p>
+                <button type="submit" class="w-full cursor-pointer rounded-lg bg-slate-800 px-4 py-3 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60">Simpan Catatan Stok</button>
                 <p data-submit-status role="status" aria-live="polite" class="hidden text-sm"></p>
             </form>
         </div>
@@ -96,7 +93,7 @@
         </section>
 
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div class="border-b border-slate-100 p-5"><h2 class="text-sm font-bold">Riwayat Snapshot Stok</h2></div>
+            <div class="border-b border-slate-100 p-5"><h2 class="text-sm font-bold">Riwayat Stok Gudang</h2></div>
             <div class="overflow-x-auto"><table class="w-full whitespace-nowrap text-left text-xs"><thead class="bg-slate-50 uppercase text-slate-500"><tr><th class="px-5 py-3">Tanggal</th><th class="px-5 py-3">Distributor</th><th class="px-5 py-3">Produk / SKU</th><th class="px-5 py-3">Stok fisik</th><th class="px-5 py-3">Stok layak jual</th></tr></thead><tbody id="stock-body" class="divide-y divide-slate-100"></tbody></table></div>
             <div class="flex items-center justify-between p-4 text-xs"><button id="stock-prev" class="rounded border px-3 py-2">Sebelumnya</button><span id="stock-page" class="text-slate-500"></span><button id="stock-next" class="rounded border px-3 py-2">Berikutnya</button></div>
         </section>
@@ -126,6 +123,18 @@ document.addEventListener('DOMContentLoaded', () => {
             const error = new Error(message); error.status = response.status; throw error;
         }
         return payload;
+    };
+    const loadReference = async (path) => {
+        const items = [];
+        let page = 1;
+        let lastPage;
+        do {
+            const result = await api(`${path}?per_page=100&page=${page}`);
+            items.push(...result.data);
+            lastPage = result.meta.last_page;
+            page++;
+        } while (page <= lastPage);
+        return items;
     };
     const showNotice = (message, ok = false) => {
         notice.textContent = message;
@@ -244,6 +253,8 @@ document.addEventListener('DOMContentLoaded', () => {
         renderPage('sell-out', sellOut.meta, sellOutPage, (page) => state.sellOutPage = page, loadReports);
         renderPage('stock', stock.meta, stockPage, (page) => state.stockPage = page, loadReports);
         byId('export-link').href = `/api/v1/reports/export?${params}`;
+        byId('print-link').href = `/api/v1/reports/print?${params}`;
+        byId('report-actions').classList.replace('hidden', 'flex');
         history.replaceState({}, '', `${location.pathname}?${params}`);
         state.appliedFilters = params;
         return summary.data.length;
@@ -253,6 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const name of ['id_produk', 'jumlah', 'stok_fisik', 'stok_layak_jual']) if (values[name] !== undefined) values[name] = Number(values[name]);
         const csrf = await api('/api/v1/auth/csrf');
         await api(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf.csrf_token }, body: JSON.stringify(values) });
+        return values;
     };
     filterForm.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -317,9 +329,16 @@ document.addEventListener('DOMContentLoaded', () => {
             button.disabled = true;
             showStatus('Menyimpan…');
             try {
-                await submitJson(form, endpoint);
+                const saved = await submitJson(form, endpoint);
                 if (form.elements.jumlah) form.elements.jumlah.value = '';
-                showStatus(successMessage);
+                const active = state.appliedFilters ?? filters();
+                const date = saved.tanggal ?? saved.periode;
+                const selectedProduct = active.get('id_produk');
+                const outsideFilters = date < active.get('mulai') || date > active.get('selesai')
+                    || (selectedProduct && Number(selectedProduct) !== saved.id_produk);
+                showStatus(outsideFilters
+                    ? `${successMessage} Catatan tanggal ${date} berada di luar filter aktif. Sesuaikan tanggal dan produk untuk melihatnya.`
+                    : successMessage);
                 try {
                     if (pendingFilter) await pendingFilter.catch(() => {});
                     state.sellOutPage = 1;
@@ -336,29 +355,32 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
     bindEntryForm('sell-out-form', '/api/v1/reports/sell-out', 'Sell-Out berhasil disimpan.');
-    bindEntryForm('stock-form', '/api/v1/reports/stock', 'Snapshot stok berhasil disimpan.');
+    bindEntryForm('stock-form', '/api/v1/reports/stock', 'Catatan stok berhasil disimpan.');
 
     (async () => {
         try {
             const profile = (await api('/api/v1/auth/me')).data;
             state.role = profile.role;
-            byId('actor-label').textContent = `Login: ${profile.name} · Peran: ${profile.role}${profile.distributor ? ` · ${profile.distributor.name}` : ''}`;
-            const [productsPayload, yearsPayload] = await Promise.all([
-                api('/api/v1/reference/products?per_page=100'), api('/api/v1/reference/fiscal-years'),
+            const canFilterDistributor = profile.role === 'SAM';
+            byId('report-scope').textContent = canFilterDistributor
+                ? 'Penjualan dan stok distributor wilayah Sumatera Barat.'
+                : `Pencatatan dan laporan untuk ${profile.distributor?.name ?? 'distributor Anda'}.`;
+            const [products, yearsPayload, distributors] = await Promise.all([
+                loadReference('/api/v1/reference/products'),
+                api('/api/v1/reference/fiscal-years'),
+                canFilterDistributor ? loadReference('/api/v1/reference/distributors') : [],
             ]);
-            const products = productsPayload.data;
             const years = yearsPayload.data;
             fillSelect(byId('filter-product'), products, (item) => item.id, (item) => `${item.sku} — ${item.name}`, 'Semua produk');
             fillSelect(byId('sale-product'), products, (item) => item.id, (item) => `${item.sku} — ${item.name}`, 'Pilih produk');
             fillSelect(byId('stock-product'), products, (item) => item.id, (item) => `${item.sku} — ${item.name}`, 'Pilih produk');
-            if (products.length === 1 && productsPayload.meta?.total === 1) {
+            if (products.length === 1) {
                 byId('sale-product').value = products[0].id;
                 byId('stock-product').value = products[0].id;
             }
             byId('fiskal').innerHTML = '<option value="">Rentang tanggal</option>' + years.map((year) => `<option value="${year.id_tahun_fiskal}" data-start="${esc(String(year.tanggal_mulai).slice(0,10))}" data-end="${esc(String(year.tanggal_selesai).slice(0,10))}">${esc(String(year.tanggal_mulai).slice(0,4))}/${esc(String(year.tanggal_selesai).slice(0,4))}</option>`).join('');
-            if (['Admin', 'Logistik Pusat', 'SAM'].includes(profile.role)) {
-                const distributors = await api('/api/v1/reference/distributors?per_page=100');
-                fillSelect(byId('filter-distributor'), distributors.data, (item) => item.id, (item) => item.name, 'Semua distributor');
+            if (canFilterDistributor) {
+                fillSelect(byId('filter-distributor'), distributors, (item) => item.id, (item) => item.name, 'Semua distributor');
                 byId('distributor-filter-wrap').classList.remove('hidden');
             }
             if (profile.role === 'Distributor') byId('entry-forms').classList.remove('hidden');
@@ -367,8 +389,9 @@ document.addEventListener('DOMContentLoaded', () => {
             for (const name of ['mulai', 'selesai', 'id_tahun_fiskal', 'id_distributor', 'id_produk']) {
                 if (initial.has(name) && filterForm.elements[name]) filterForm.elements[name].value = initial.get(name);
             }
-            if (!initial.has('mulai')) byId('mulai').value = root.dataset.start;
-            if (!initial.has('selesai')) byId('selesai').value = root.dataset.end;
+            const fiscalOption = byId('fiskal').selectedOptions[0];
+            if (!initial.has('mulai')) byId('mulai').value = fiscalOption?.dataset.start ?? root.dataset.start;
+            if (!initial.has('selesai')) byId('selesai').value = fiscalOption?.dataset.end ?? root.dataset.end;
             if (initial.has('page')) state.sellOutPage = Number(initial.get('page')) || 1;
             await loadReports();
         } catch (error) {

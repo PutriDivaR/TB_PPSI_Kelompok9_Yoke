@@ -22,9 +22,11 @@ use App\Models\Wilayah;
 use App\Services\PelaporanService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class PelaporanDatabaseTest extends TestCase
@@ -104,6 +106,126 @@ class PelaporanDatabaseTest extends TestCase
         ]);
     }
 
+    public function test_full_distribution_flow_from_fiscal_year_to_report_export(): void
+    {
+        Storage::fake('local');
+        $account = fn (string $role) => Pengguna::factory()->create([
+            'id_peran' => Peran::firstOrCreate(['nama_peran' => $role])->getKey(),
+        ]);
+        $admin = $account('Admin');
+        $logistics = $account('Logistik Pusat');
+        $sam = $account('SAM');
+        $area = Wilayah::factory()->create(['nama_wilayah' => 'Sumatera Barat']);
+        $company = Distributor::factory()->create([
+            'id_wilayah' => $area->getKey(), 'nomor_mou' => 'MOU-TES-001',
+        ]);
+        $distributor = Pengguna::factory()->create([
+            'id_peran' => Peran::firstOrCreate(['nama_peran' => 'Distributor'])->getKey(),
+            'id_distributor' => $company->getKey(),
+        ]);
+        $product = Produk::factory()->create();
+        $this->actingAs($admin)->postJson('/api/v1/admin/fiscal-years', [
+            'tanggal_mulai' => '2026-10-01', 'tanggal_selesai' => '2027-09-30',
+            'status' => 'Aktif', 'target_tahunan' => 120000, 'persen_seasonal' => 85,
+        ])->assertCreated();
+
+        $items = [['id_produk' => $product->getKey(), 'jumlah_karton' => 2000]];
+        $forecast = $this->actingAs($distributor)->postJson('/api/v1/forecasts', [
+            'periode' => '2027-01', 'items' => $items, 'submit' => true,
+        ])->assertCreated()->json('data.id');
+        $forecastLine = DetailForecast::where('id_forecast', $forecast)->sole();
+        $this->actingAs($logistics)->postJson("/api/v1/forecasts/{$forecast}/approval", [
+            'items' => [['id_detail_forecast' => $forecastLine->getKey(), 'jumlah_disetujui' => 2000]],
+        ])->assertOk()->assertJsonPath('data.status', 'Disetujui');
+
+        $order = $this->actingAs($distributor)->postJson('/api/v1/purchase-orders', [
+            'id_forecast' => $forecast, 'items' => $items, 'submit' => true,
+        ])->assertCreated()->json('data.id');
+        $this->actingAs($logistics)->postJson("/api/v1/purchase-orders/{$order}/approval")
+            ->assertOk()->assertJsonPath('data.status', 'Disetujui');
+        $orderLine = DetailPo::where('id_po', $order)->sole();
+        $shipment = $this->postJson('/api/v1/shipments', [
+            'id_po' => $order, 'nomor_kontainer' => 'TES-ALUR-001',
+            'eta_awal' => '2027-01-13', 'eta_terkini' => '2027-01-13',
+            'items' => [['id_detail_po' => $orderLine->getKey(), 'jumlah_dikirim' => 2000]],
+        ])->assertCreated()->json('data.id');
+        $line = DetailPengiriman::where('id_pengiriman', $shipment)->sole();
+
+        $this->travelTo(CarbonImmutable::parse('2027-01-13 14:00:00'));
+        foreach (['Muat di Pelabuhan Asal', 'Dalam Perjalanan', 'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat', 'Barang Sudah Sampai'] as $index => $stage) {
+            $this->postJson("/api/v1/shipments/{$shipment}/milestones", [
+                'nama_tahap' => $stage, 'tanggal_pembaruan' => '2027-01-13 '.sprintf('%02d:00:00', 8 + $index),
+            ])->assertCreated();
+        }
+        $invoiceUrl = "/api/v1/shipments/{$shipment}/invoice";
+        $invoice = [
+            'nomor_invoice' => 'INV-TES-001', 'nomor_do' => 'DO-TES-001',
+            'tanggal_invoice' => '2027-01-13',
+            'items' => [['id_detail_pengiriman' => $line->getKey(), 'jumlah_ditagih' => 1995]],
+        ];
+        $this->assertDatabaseMissing('sell_in', ['id_detail_pengiriman' => $line->getKey()]);
+        $this->postJson($invoiceUrl, $invoice)->assertUnprocessable()->assertJsonValidationErrors('nomor_invoice');
+        $receipt = $this->actingAs($distributor)->postJson("/api/v1/shipments/{$shipment}/receipt", [
+            'tanggal_terima' => '2027-01-13 13:00:00',
+            'items' => [['id_detail_pengiriman' => $line->getKey(), 'jumlah_diterima' => 2000, 'jumlah_baik' => 1990]],
+        ])->assertCreated()->json('data.id_penerimaan');
+        $this->get("/monitoring/detail/{$shipment}")->assertOk()
+            ->assertSee('Tanda Terima Barang Elektronik')
+            ->assertSee('GRN-2027-');
+        $receivedLine = DetailPenerimaan::where('id_penerimaan', $receipt)->sole();
+        $claim = $this->postJson('/api/v1/claims', [
+            'id_penerimaan' => $receipt,
+            'items' => [['id_detail_penerimaan' => $receivedLine->getKey(), 'jenis_kerusakan' => 'Penyok', 'jumlah' => 10]],
+        ])->assertCreated()->json('data');
+        $this->assertDatabaseMissing('sell_in', ['id_detail_pengiriman' => $line->getKey()]);
+        $this->postJson($invoiceUrl, $invoice)->assertForbidden();
+        $this->actingAs($logistics)->get("/monitoring/detail/{$shipment}")->assertOk()->assertSee('Simpan Invoice Sell-In');
+        $this->postJson($invoiceUrl, array_replace($invoice, ['tanggal_invoice' => '2027-01-12']))
+            ->assertUnprocessable()->assertJsonValidationErrors('tanggal_invoice');
+        $excess = $invoice;
+        $excess['items'][0]['jumlah_ditagih'] = 2001;
+        $this->postJson($invoiceUrl, $excess)->assertUnprocessable()->assertJsonValidationErrors('items');
+        $this->travelTo(CarbonImmutable::parse('2027-01-14 14:00:00'));
+        $invoice['tanggal_invoice'] = '2027-01-14';
+        $this->postJson($invoiceUrl, $invoice)->assertCreated();
+        $this->postJson($invoiceUrl, $invoice)->assertUnprocessable()->assertJsonValidationErrors('nomor_invoice');
+        $this->actingAs($distributor)->get("/monitoring/detail/{$shipment}")->assertOk()
+            ->assertSee('INV-TES-001')->assertDontSee('Simpan Invoice Sell-In');
+        $this->actingAs($sam)->post("/api/v1/claims/{$claim['id']}/verification", [
+            'items' => [['id_detail_klaim' => $claim['items'][0]['id'], 'status_verifikasi' => 'Disetujui']],
+            'signature' => UploadedFile::fake()->image('sam.png'), 'distributor_signer_name' => 'Gudang Tes',
+            'distributor_signature' => UploadedFile::fake()->image('distributor.png'),
+        ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.status', 'Menunggu Pemusnahan');
+        $this->post("/api/v1/claims/{$claim['id']}/disposal", [
+            'photos' => [UploadedFile::fake()->image('pemusnahan.jpg')],
+        ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.status', 'Diteruskan ke Logistik');
+        $this->actingAs($logistics)->postJson("/api/v1/claims/{$claim['id']}/resolution", [
+            'hasil' => 'Selesai', 'bentuk_penyelesaian' => 'Potongan Piutang',
+        ])->assertOk()->assertJsonPath('data.status', 'Selesai');
+
+        $this->actingAs($distributor)->postJson('/api/v1/reports/sell-out', [
+            'id_produk' => $product->getKey(), 'kanal' => 'Retail', 'jumlah' => 10, 'tanggal' => '2027-01-13',
+        ])->assertCreated();
+        foreach (['2027-01-12' => 20, '2027-01-14' => 2000] as $date => $qty) {
+            $this->postJson('/api/v1/reports/stock', [
+                'id_produk' => $product->getKey(), 'periode' => $date, 'stok_fisik' => $qty, 'stok_layak_jual' => $qty,
+            ])->assertCreated();
+        }
+        $this->actingAs($sam)->getJson('/api/v1/reports/summary?mulai=2027-01-13&selesai=2027-01-13')
+            ->assertOk()->assertJsonPath('data.0.sell_in', 0);
+        $range = '?mulai=2027-01-13&selesai=2027-01-14';
+        $this->actingAs($sam)->getJson('/api/v1/reports/summary'.$range)
+            ->assertOk()->assertJsonPath('data.0.sell_in', 1995)->assertJsonPath('data.0.sell_out', 10)
+            ->assertJsonPath('data.0.penerimaan_baik', 1990)->assertJsonPath('data.0.status', 'Sesuai');
+        $csv = $this->get('/api/v1/reports/export'.$range)->assertOk()->streamedContent();
+        $this->assertStringContainsString($product->kode_sku, $csv);
+        $this->assertStringContainsString(';Sesuai', $csv);
+        $this->get('/api/v1/reports/print'.$range)->assertOk()
+            ->assertSee($product->kode_sku)
+            ->assertSee('2027-01-13')
+            ->assertSee('Sesuai');
+    }
+
     public function test_reporting_api_requires_an_authenticated_user(): void
     {
         $this->getJson('/api/v1/reports/summary')->assertUnauthorized();
@@ -174,7 +296,7 @@ class PelaporanDatabaseTest extends TestCase
         $this->getJson('/api/v1/reference/distributors')->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $inside->getKey());
 
-        $this->getJson('/api/v1/reports/dashboard')->assertOk()
+        $this->getJson('/api/v1/reports/dashboard?mulai=2026-11-01&selesai=2026-11-13')->assertOk()
             ->assertJsonPath('data.totals.sell_in', 7)
             ->assertJsonPath('data.totals.sell_out', 7)
             ->assertJsonPath('data.trend.0.sell_in', 7)
@@ -196,7 +318,8 @@ class PelaporanDatabaseTest extends TestCase
         $export = $this->get('/api/v1/reports/export')->assertOk()->streamedContent();
         $this->assertStringContainsString($inside->nama, $export);
         $this->assertStringNotContainsString($outside->nama, $export);
-        foreach (['dashboard', 'summary', 'sell-out', 'stock', 'export'] as $report) {
+        $this->get('/api/v1/reports/print')->assertOk()->assertSee($inside->nama)->assertDontSee($outside->nama);
+        foreach (['dashboard', 'summary', 'sell-out', 'stock', 'export', 'print'] as $report) {
             $this->getJson('/api/v1/reports/'.$report.'?id_distributor='.$outside->getKey())->assertForbidden();
         }
     }
@@ -287,6 +410,22 @@ class PelaporanDatabaseTest extends TestCase
         $this->getJson($url.'&per_page=101')->assertUnprocessable();
     }
 
+    public function test_reporting_default_includes_sales_from_start_of_calendar_year(): void
+    {
+        $company = Distributor::factory()->create();
+        $user = $this->penggunaDistributor($company);
+        SellOut::factory()->create(['id_distributor' => $company->getKey(), 'tanggal' => '2026-01-02', 'jumlah' => 7]);
+        SellOut::factory()->create(['id_distributor' => $company->getKey(), 'tanggal' => '2025-12-31', 'jumlah' => 99]);
+        SellOut::factory()->create(['id_distributor' => $company->getKey(), 'tanggal' => '2026-11-14', 'jumlah' => 99]);
+
+        $this->actingAs($user)->get('/pelaporan')->assertOk()
+            ->assertSee('data-start="2026-01-01"', false)->assertSee('data-end="2026-11-13"', false);
+        $this->getJson('/api/v1/reports/dashboard')->assertOk()
+            ->assertJsonPath('data.period.start', '2026-01-01')
+            ->assertJsonPath('data.period.end', '2026-11-13')
+            ->assertJsonPath('data.totals.sell_out', 7);
+    }
+
     public function test_reporting_api_rejects_a_period_outside_selected_fiscal_year(): void
     {
         $company = Distributor::factory()->create();
@@ -309,7 +448,9 @@ class PelaporanDatabaseTest extends TestCase
             ->assertSee('/api/v1/reports/sell-out')
             ->assertSee('/api/v1/reports/stock')
             ->assertSee('Simpan Sell-Out')
-            ->assertSee('Simpan Snapshot');
+            ->assertSee('Simpan Catatan Stok')
+            ->assertDontSee('Pelaporan & Stok (MySQL)')
+            ->assertDontSee('MHD. Hasbi');
         $this->post('/pelaporan/sell-out')->assertNotFound();
         $this->get('/pelaporan/ekspor')->assertNotFound();
     }
@@ -364,12 +505,18 @@ class PelaporanDatabaseTest extends TestCase
         $this->assertDatabaseMissing('sell_out', ['id_distributor' => $other->getKey()]);
     }
 
-    public function test_logistik_can_read_reports_but_cannot_submit_distributor_sales(): void
+    public function test_admin_and_logistics_cannot_open_or_export_reports(): void
     {
-        $role = Peran::factory()->create(['nama_peran' => 'Logistik Pusat']);
-        $user = Pengguna::factory()->create(['id_peran' => $role->getKey()]);
-        $this->actingAs($user)->getJson('/api/v1/reports/summary')->assertOk();
-        $this->postJson('/api/v1/reports/sell-out', [])->assertForbidden();
+        foreach (['Admin', 'Logistik Pusat'] as $roleName) {
+            $role = Peran::firstOrCreate(['nama_peran' => $roleName]);
+            $user = Pengguna::factory()->create(['id_peran' => $role->getKey()]);
+            $this->actingAs($user)->get('/pelaporan')->assertForbidden();
+            foreach (['dashboard', 'summary', 'sell-out', 'stock', 'export', 'print'] as $endpoint) {
+                $this->getJson('/api/v1/reports/'.$endpoint)->assertForbidden();
+            }
+            $this->postJson('/api/v1/reports/sell-out', [])->assertForbidden();
+            $this->postJson('/api/v1/reports/stock', [])->assertForbidden();
+        }
     }
 
     public function test_production_environment_cannot_use_simulated_write_access(): void
@@ -412,6 +559,22 @@ class PelaporanDatabaseTest extends TestCase
         $this->assertNull($row['ekspektasi_layak_jual']);
         $this->assertNull($row['selisih']);
         $this->assertSame('Perlu saldo awal', $row['status']);
+    }
+
+    public function test_reconciliation_flags_negative_expected_stock(): void
+    {
+        $opening = StokGudang::factory()->create([
+            'periode' => '2026-10-31', 'stok_fisik' => 20, 'stok_layak_jual' => 20,
+        ]);
+        $filter = ['id_distributor' => $opening->id_distributor, 'id_produk' => $opening->id_produk];
+        SellOut::factory()->create([...$filter, 'tanggal' => '2026-11-12', 'jumlah' => 25]);
+        StokGudang::factory()->create([...$filter, 'periode' => '2026-11-13', 'stok_fisik' => 2, 'stok_layak_jual' => 2]);
+
+        $row = app(PelaporanService::class)->summary('2026-11-01', '2026-11-13', $opening->id_distributor)->sole();
+
+        $this->assertEquals(-5, $row['ekspektasi_layak_jual']);
+        $this->assertSame(7, $row['selisih']);
+        $this->assertSame('Stok hasil hitung negatif', $row['status']);
     }
 
     public function test_reconciliation_requires_a_snapshot_on_the_period_end_date(): void

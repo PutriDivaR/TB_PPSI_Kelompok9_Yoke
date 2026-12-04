@@ -9,8 +9,8 @@ use App\Models\Distributor;
 use App\Models\MilestonePengiriman;
 use App\Models\Pengiriman;
 use App\Models\PurchaseOrder;
-use App\Models\SellIn;
 use App\Services\EpoService;
+use App\Services\SellInInvoiceService;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -597,6 +597,7 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             'milestonePengirimanRecords' => fn ($q) => $q->orderBy('urutan'),
             'detailPengirimanRecords.detailPo.produk',
             'detailPengirimanRecords.detailPenerimaanRecords',
+            'detailPengirimanRecords.sellInRecords',
             'penerimaanBarangRecord.detailPenerimaanRecordsAsPenerimaan',
         ])->find($id);
 
@@ -651,6 +652,13 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
         ]);
     }
 
+    public function storeInvoice(Request $request, Pengiriman $shipment, SellInInvoiceService $invoices): RedirectResponse
+    {
+        $invoices->record($shipment->getKey(), $request->validate($invoices->rules()), $request->user());
+
+        return redirect()->route('monitoring.detail', $shipment->getKey())->with('success', 'Invoice Sell-In berhasil dicatat.');
+    }
+
     /**
      * Simpan Pembaruan Status Milestone (Khusus Logistik Pusat untuk Tahap 1 s.d. 6)
      * Tahap 7 (Selesai) dilakukan secara eksklusif oleh Distributor melalui Konfirmasi Penerimaan.
@@ -665,8 +673,6 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
             'waktu_pembaruan' => 'nullable|string',
             'eta_terkini' => 'nullable|date',
             'keterangan' => 'nullable|string',
-            'nomor_invoice' => 'nullable|string|max:60',
-            'nomor_do' => 'nullable|string|max:60',
         ]);
 
         $shipment = Pengiriman::with(['po', 'milestonePengirimanRecords', 'detailPengirimanRecords'])->findOrFail($id);
@@ -676,13 +682,6 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
         }
 
         $namaTahapInput = $request->input('nama_tahap');
-        if ($namaTahapInput === 'Muat di Pelabuhan Asal') {
-            $request->validate([
-                'nomor_invoice' => 'required|string|max:60',
-                'nomor_do' => 'required|string|max:60',
-            ]);
-        }
-
         // Logistik Pusat tidak dapat mengubah status ke "Selesai"
         if ($namaTahapInput === 'Selesai') {
             return back()->with('error', 'Pembaruan status Selesai hanya dapat dilakukan oleh Distributor melalui Formulir Konfirmasi Penerimaan Barang.');
@@ -732,20 +731,6 @@ class MonitoringPengirimanController extends Controller implements HasMiddleware
                 'tanggal_pembaruan' => $datetime,
                 'keterangan' => $request->input('keterangan'),
             ]);
-
-            if ($namaTahapInput === 'Muat di Pelabuhan Asal') {
-                foreach ($shipment->detailPengirimanRecords as $line) {
-                    SellIn::updateOrCreate(
-                        ['id_detail_pengiriman' => $line->id_detail_pengiriman],
-                        [
-                            'nomor_invoice' => $request->input('nomor_invoice'),
-                            'nomor_do' => $request->input('nomor_do'),
-                            'jumlah' => $line->jumlah_dikirim,
-                            'tanggal' => $datetime->toDateString(),
-                        ]
-                    );
-                }
-            }
 
             $updatePayload = [];
             if ($request->filled('eta_terkini')) {
