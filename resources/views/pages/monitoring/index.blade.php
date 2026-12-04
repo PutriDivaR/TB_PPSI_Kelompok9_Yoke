@@ -246,7 +246,7 @@
                         <option value="semua" {{ (!$filterPeriode || $filterPeriode === 'semua') ? 'selected' : '' }}>Semua Periode</option>
                         @foreach($periodeList ?? [] as $periodeVal)
                             <option value="{{ $periodeVal }}" {{ $filterPeriode === $periodeVal ? 'selected' : '' }}>
-                                {{ \Carbon\Carbon::createFromFormat('Y-m', $periodeVal)->translatedFormat('F Y') }}
+                                {{ \Carbon\Carbon::createFromFormat('!Y-m', $periodeVal)->translatedFormat('F Y') }}
                             </option>
                         @endforeach
                     </select>

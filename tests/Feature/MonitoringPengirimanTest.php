@@ -763,4 +763,29 @@ class MonitoringPengirimanTest extends TestCase
         $this->assertStringContainsString('CNTR-OKT-001', $tbodyStatus);
         $this->assertStringNotContainsString($this->pengiriman->nomor_kontainer, $tbodyStatus);
     }
+
+    public function test_konfirmasi_redirects_cleanly_when_shipment_is_not_arrived_or_already_completed(): void
+    {
+        // Saat pengiriman masih di tahap 1 (belum sampai di gudang), halaman konfirmasi redirect ke detail dengan error
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman)
+            ->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman)
+            ->assertSessionHas('error', 'Konfirmasi penerimaan tersedia setelah barang tercatat sampai di gudang.');
+
+        // Distributor lain tidak boleh mengakses halaman konfirmasi pengiriman milik distributor ini
+        $otherDistributor = Pengguna::factory()->create([
+            'id_peran' => $this->userDistributor->id_peran,
+            'id_distributor' => Distributor::factory()->create()->getKey(),
+        ]);
+        $this->actingAs($otherDistributor)
+            ->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman)
+            ->assertForbidden();
+
+        // Saat pengiriman sudah berstatus Selesai, halaman konfirmasi redirect ke detail dengan info
+        $this->pengiriman->update(['status' => 'Selesai']);
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman)
+            ->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman)
+            ->assertSessionHas('info', 'Seluruh jumlah pengiriman sudah tercatat diterima.');
+    }
 }
