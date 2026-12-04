@@ -1,0 +1,15 @@
+[dependencies]
+# 8.3.400+ wajib: versi lama (8.3.4) belum punya ekstensi MySQL
+"php/php" = "=8.3.403"
+
+[fs]
+"/app" = "."
+
+[[command]]
+name = "run"
+module = "php/php:php"
+runner = "wasi"
+
+[command.annotations.wasi]
+main-args = ["-t", "/app/public", "-S", "localhost:8080"]
+env = ["PHPRC=/app/wasmer/"]
