@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,POST /login,CatchResponseError('Login gagal'),190,2026-12-06T17:01:27Z,2026-12-06T17:02:03Z

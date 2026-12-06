@@ -63,7 +63,7 @@
     @php
         $bp = $badge($po->status, 'po');
         $disetujui = $po->status === 'Disetujui';
-        $bisaBatal = $po->status === 'Diajukan';
+        $bisaBatal = ! $samReadOnly && $po->status === 'Diajukan';
         $pengirimanTerakhir = $po->pengirimanRecordsAsPo->sortByDesc('id_pengiriman')->first();
     @endphp
 
@@ -105,7 +105,11 @@
             <p class="text-[11px] text-slate-500">{{ $disetujui ? 'Dokumen resmi telah disetujui Logistik dan siap dicetak sebagai bukti pemesanan.' : 'Dokumen masih menunggu persetujuan; tanda persetujuan akan muncul setelah diverifikasi.' }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
-            <a href="{{ route('e-po.distributor.hitung-forecast') }}" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold hover:bg-slate-50"><i class="fa-solid fa-arrow-left mr-1"></i> Kembali ke Dashboard</a>
+            @if ($samReadOnly)
+                <a href="{{ route('klaim.sam.antrean') }}" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold hover:bg-slate-50"><i class="fa-solid fa-arrow-left mr-1"></i> Kembali ke Antrean</a>
+            @else
+                <a href="{{ route('e-po.distributor.hitung-forecast') }}" class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold hover:bg-slate-50"><i class="fa-solid fa-arrow-left mr-1"></i> Kembali ke Dashboard</a>
+            @endif
             <button type="button" onclick="window.print()" class="rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"><i class="fa-solid fa-file-pdf mr-1"></i> Cetak / Unduh PDF E-PO</button>
         </div>
     </div>

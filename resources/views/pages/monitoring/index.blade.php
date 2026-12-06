@@ -90,7 +90,7 @@
         </div>
 
         <!-- STEPPER TAHAPAN (Dokumen A3) -->
-        <div class="flex items-center space-x-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
             <div class="flex items-center space-x-2 bg-red-50 text-red-700 font-bold px-3 py-1.5 rounded-lg border border-red-200">
                 <span class="w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center text-[10px]">1</span>
                 <span>Monitoring Pengiriman</span>
@@ -416,7 +416,6 @@
             @php
                 $distName = $delayed->po?->forecast?->distributor?->nama ?? '-';
                 $destKota = $delayed->po?->forecast?->distributor?->wilayah?->nama_wilayah ?? '-';
-                $rute = "Tj. Priok (JKT) &rarr; {$destKota}";
                 $evalAlert = $delayed->evaluasi_sla ?? null;
                 $keteranganAlert = $evalAlert['ringkasan_alasan']
                     ?? $delayed->milestonePengirimanRecords->last()?->keterangan
@@ -429,7 +428,7 @@
                         <div>
                             <span class="text-base font-black text-slate-900">{{ $delayed->nomor_kontainer }}</span>
                             <div class="text-xs text-slate-500 font-medium mt-0.5">
-                                Rute: {!! $rute !!} &middot; <span class="font-semibold text-slate-700">{{ $distName }}</span>
+                                Rute: Tj. Priok (JKT) &rarr; {{ $destKota }} &middot; <span class="font-semibold text-slate-700">{{ $distName }}</span>
                             </div>
                         </div>
                         <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold {{ $badgeAlert === 'Terlambat' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-800 border border-amber-300' }}">

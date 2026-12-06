@@ -1,0 +1,51 @@
+Peran,Metode,Path,Harapan,Aktual,Status
+(tanpa login),GET,/e-po/distributor/hitung-forecast,302,302,LULUS
+(tanpa login),GET,/e-po/distributor/ajukan-forecast,302,302,LULUS
+(tanpa login),GET,/e-po/distributor/input-epo,302,302,LULUS
+(tanpa login),GET,/e-po/distributor/epo-selesai,302,302,LULUS
+(tanpa login),GET,/e-po/logistik/antrean,302,302,LULUS
+(tanpa login),GET,/e-po/logistik/forecast/1,302,302,LULUS
+(tanpa login),GET,/e-po/logistik/epo/1/verifikasi,302,302,LULUS
+(tanpa login),GET,/admin/ringkasan,302,302,LULUS
+(tanpa login),GET,/admin/pengguna,302,302,LULUS
+(tanpa login),GET,/admin/log-aktivitas,302,302,LULUS
+distributor,GET,/e-po/distributor/hitung-forecast,!=403,200,LULUS
+distributor,GET,/e-po/distributor/ajukan-forecast,!=403,200,LULUS
+distributor,GET,/e-po/distributor/input-epo,!=403,200,LULUS
+distributor,GET,/e-po/distributor/epo-selesai,!=403,200,LULUS
+distributor,GET,/e-po/logistik/antrean,403,403,LULUS
+distributor,GET,/e-po/logistik/forecast/1,403,403,LULUS
+distributor,GET,/e-po/logistik/epo/1/verifikasi,403,403,LULUS
+distributor,GET,/admin/ringkasan,403,403,LULUS
+distributor,GET,/admin/pengguna,403,403,LULUS
+distributor,GET,/admin/log-aktivitas,403,403,LULUS
+logistik pusat,GET,/e-po/distributor/hitung-forecast,403,403,LULUS
+logistik pusat,GET,/e-po/distributor/ajukan-forecast,403,403,LULUS
+logistik pusat,GET,/e-po/distributor/input-epo,403,403,LULUS
+logistik pusat,GET,/e-po/distributor/epo-selesai,403,403,LULUS
+logistik pusat,GET,/e-po/logistik/antrean,!=403,200,LULUS
+logistik pusat,GET,/e-po/logistik/forecast/1,!=403,200,LULUS
+logistik pusat,GET,/e-po/logistik/epo/1/verifikasi,!=403,200,LULUS
+logistik pusat,GET,/admin/ringkasan,403,403,LULUS
+logistik pusat,GET,/admin/pengguna,403,403,LULUS
+logistik pusat,GET,/admin/log-aktivitas,403,403,LULUS
+admin,GET,/e-po/distributor/hitung-forecast,403,403,LULUS
+admin,GET,/e-po/distributor/ajukan-forecast,403,403,LULUS
+admin,GET,/e-po/distributor/input-epo,403,403,LULUS
+admin,GET,/e-po/distributor/epo-selesai,403,403,LULUS
+admin,GET,/e-po/logistik/antrean,403,403,LULUS
+admin,GET,/e-po/logistik/forecast/1,403,403,LULUS
+admin,GET,/e-po/logistik/epo/1/verifikasi,403,403,LULUS
+admin,GET,/admin/ringkasan,!=403,200,LULUS
+admin,GET,/admin/pengguna,!=403,200,LULUS
+admin,GET,/admin/log-aktivitas,!=403,200,LULUS
+sam,GET,/e-po/distributor/hitung-forecast,403,403,LULUS
+sam,GET,/e-po/distributor/ajukan-forecast,403,403,LULUS
+sam,GET,/e-po/distributor/input-epo,403,403,LULUS
+sam,GET,/e-po/distributor/epo-selesai,403,403,LULUS
+sam,GET,/e-po/logistik/antrean,403,403,LULUS
+sam,GET,/e-po/logistik/forecast/1,403,403,LULUS
+sam,GET,/e-po/logistik/epo/1/verifikasi,403,403,LULUS
+sam,GET,/admin/ringkasan,403,403,LULUS
+sam,GET,/admin/pengguna,403,403,LULUS
+sam,GET,/admin/log-aktivitas,403,403,LULUS

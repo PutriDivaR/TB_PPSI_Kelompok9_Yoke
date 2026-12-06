@@ -64,7 +64,11 @@
                             <td class="px-5 py-3 text-right font-semibold">{{ number_format($klaim['jumlah_karton'], 0, ',', '.') }} karton</td>
                             <td class="px-5 py-3 text-slate-500">{{ $klaim['tanggal_disahkan'] ? $tanggalEpo($klaim['tanggal_disahkan'], 'd M Y') : '-' }}</td>
                             <td class="px-5 py-3 text-center">
-                                <a href="{{ route('klaim.sam.pemusnahan', $klaim['id']) }}" class="inline-block text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded">Catat Pemusnahan</a>
+                                @if ($klaim['data_lengkap'])
+                                    <a href="{{ route('klaim.sam.pemusnahan', $klaim['id']) }}" class="inline-block text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded">Catat Pemusnahan</a>
+                                @else
+                                    <span class="text-[11px] font-semibold text-amber-700">Data penerimaan tidak lengkap</span>
+                                @endif
                             </td>
                         </tr>
                     @endforeach
@@ -114,16 +118,24 @@
                                 {{ number_format($klaim['lama_menunggu'], 0, ',', '.') }} hari
                             </td>
                             <td class="px-5 py-3">
-                                <form method="POST" action="{{ route('klaim.sam.jadwal', $klaim['id']) }}" class="flex items-center gap-2">
-                                    @csrf
-                                    <input type="date" name="jadwal_kunjungan" required min="{{ now()->toDateString() }}" value="{{ $klaim['jadwal_kunjungan']?->toDateString() }}"
-                                           aria-label="Jadwal kunjungan {{ $klaim['kode'] }}"
-                                           class="px-2 py-1 text-xs border rounded-lg {{ $klaim['jadwal_kunjungan']?->isToday() ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold' : 'border-slate-200' }}">
-                                    <button class="text-[11px] font-semibold text-slate-600 border border-slate-200 px-2 py-1 rounded hover:bg-slate-50">Simpan</button>
-                                </form>
+                                @if ($klaim['data_lengkap'])
+                                    <form method="POST" action="{{ route('klaim.sam.jadwal', $klaim['id']) }}" class="flex items-center gap-2">
+                                        @csrf
+                                        <input type="date" name="jadwal_kunjungan" required min="{{ now()->toDateString() }}" value="{{ $klaim['jadwal_kunjungan']?->toDateString() }}"
+                                               aria-label="Jadwal kunjungan {{ $klaim['kode'] }}"
+                                               class="px-2 py-1 text-xs border rounded-lg {{ $klaim['jadwal_kunjungan']?->isToday() ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold' : 'border-slate-200' }}">
+                                        <button class="text-[11px] font-semibold text-slate-600 border border-slate-200 px-2 py-1 rounded hover:bg-slate-50">Simpan</button>
+                                    </form>
+                                @else
+                                    <span class="text-[11px] font-semibold text-amber-700">Periksa relasi data penerimaan</span>
+                                @endif
                             </td>
                             <td class="px-5 py-3 text-center">
-                                <a href="{{ route('klaim.sam.verifikasi', $klaim['id']) }}" class="inline-block text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded">Mulai Hitung Bersama</a>
+                                @if ($klaim['data_lengkap'])
+                                    <a href="{{ route('klaim.sam.verifikasi', $klaim['id']) }}" class="inline-block text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded">Mulai Hitung Bersama</a>
+                                @else
+                                    <span class="text-[11px] font-semibold text-amber-700">Hubungi Admin</span>
+                                @endif
                             </td>
                         </tr>
                     @empty
