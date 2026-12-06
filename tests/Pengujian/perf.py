@@ -11,25 +11,47 @@ def measure(u,paths,n=30):
             t=time.perf_counter(); r=(requests if p=='/login' else u.s).get(BASE+p); w.append((time.perf_counter()-t)*1000); assert r.status_code==200,(p,r.status_code)
         rows.append([p,n,round(st.mean(w)),round(st.median(w)),round(p95(w)),round(max(w)),round(len(r.content)/1024,1)])
     return rows
-D=U('budiono@gmail.com','Budiono123_'); L=U('logistik@gmail.com','Logistik123')
-F1=sql("select min(id_forecast) from forecast")[0][0]; F2=int(sql("select id_forecast from forecast where periode='%s-01'"%ym(3))[0][0])
-out['dist']=measure(D,['/login','/e-po/distributor/hitung-forecast','/e-po/distributor/ajukan-forecast?periode='+ym(2),'/e-po/distributor/input-epo?forecast=%d'%F2,'/e-po/distributor/epo-selesai'])
-out['log']=measure(L,['/e-po/logistik/antrean','/e-po/logistik/forecast/%s'%F1,'/monitoring'])
-# P-03 validasi kuota
+
+D=U('budiono@gmail.com','Budiono123_')
+L=U('logistik@gmail.com','Logistik123')
+S=U('sam@yoke.test','Sam123456')
+A=U('admin@yoke.test','Admin12345')
+
+F2=int(sql("select id_forecast from forecast where periode='%s-01'"%ym(3))[0][0])
+
+# P-01: Perwakilan merata di seluruh modul (total 8 halaman)
+out['dist']=measure(D,['/login','/e-po/distributor/ajukan-forecast?periode='+ym(2),'/e-po/distributor/input-epo?forecast=%d'%F2,'/pelaporan'])
+out['log']=measure(L,['/e-po/logistik/antrean','/monitoring'])
+out['sam']=measure(S,['/klaim/sam/antrean'])
+out['adm']=measure(A,['/admin/log-aktivitas'])
+
+# P-03: Validasi kuota E-PO
 tok=D.tok('/e-po/distributor/input-epo?forecast=%d'%F2); w=[]
 for _ in range(30):
     t=time.perf_counter(); r=D.s.post(BASE+'/e-po/distributor/input-epo',data={'_token':tok,'id_forecast':F2,'aksi':'kirim','qty[1]':'2001'}); w.append((time.perf_counter()-t)*1000)
 ok='melebihi saldo kuota' in txt(r.text)
 out['p03']=[round(st.mean(w)),round(st.median(w)),round(p95(w)),round(max(w)),ok]
 print(json.dumps(out)[:600])
-# Web vitals di browser
+
+# P-02: Web Vitals lintas modul (4 modul x 2 ukuran layar = 8 pengukuran)
 INIT="""window.__v={lcp:0,cls:0,tbt:0,fcp:0};
 new PerformanceObserver(l=>{for(const e of l.getEntries())window.__v.lcp=e.startTime}).observe({type:'largest-contentful-paint',buffered:true});
 new PerformanceObserver(l=>{for(const e of l.getEntries())if(!e.hadRecentInput)window.__v.cls+=e.value}).observe({type:'layout-shift',buffered:true});
 new PerformanceObserver(l=>{for(const e of l.getEntries())if(e.duration>50)window.__v.tbt+=e.duration-50}).observe({type:'longtask',buffered:true});
 new PerformanceObserver(l=>{for(const e of l.getEntries())if(e.name==='first-contentful-paint')window.__v.fcp=e.startTime}).observe({type:'paint',buffered:true});"""
-PG=[('Login','anon','/login'),('Hitung Forecast','d','/e-po/distributor/hitung-forecast'),('Input E-PO','d','/e-po/distributor/input-epo?forecast=%d'%F2),('Antrean E-PO','l','/e-po/logistik/antrean')]
-CR={'anon':None,'d':('budiono@gmail.com','Budiono123_'),'l':('logistik@gmail.com','Logistik123')}
+
+PG=[
+    ('Login','anon','/login'),
+    ('Input E-PO','d','/e-po/distributor/input-epo?forecast=%d'%F2),
+    ('Monitoring','l','/monitoring'),
+    ('Portal Admin','a','/admin/log-aktivitas')
+]
+CR={
+    'anon':None,
+    'd':('budiono@gmail.com','Budiono123_'),
+    'l':('logistik@gmail.com','Logistik123'),
+    'a':('admin@yoke.test','Admin12345')
+}
 vit=[]
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--no-sandbox'])

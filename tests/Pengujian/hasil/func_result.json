@@ -61,7 +61,7 @@
  },
  "TC-EPO-16": {
   "lulus": true,
-  "aktual": "F1 (A4000/B2000) dan F2 (A2500/B1500) Disetujui; pesan \"Kuota ditetapkan. Distributor kini dapat membuat E-PO.\"; penyetuju id=2, tanggal 2026-12-07 00:48:02."
+  "aktual": "F1 (A4000/B2000) dan F2 (A2500/B1500) Disetujui; pesan \"Kuota ditetapkan. Distributor kini dapat membuat E-PO.\"; penyetuju id=2, tanggal 2026-12-07 03:47:21."
  },
  "TC-EPO-17": {
   "lulus": true,
@@ -133,7 +133,7 @@
  },
  "TC-EPO-34": {
   "lulus": true,
-  "aktual": "E-PO PO-YFI-2026-0003 (forecast T+3): Disetujui, penyetuju id=2, kode verifikasi 1F5F-7DEB-EA16, log tercatat. NAMUN E-PO PO-YFI-2026-0001 (forecast T+2, A 2.000) GAGAL disetujui: \"E-PO belum lolos pemeriksaan: Kuantitas tiap SKU tidak melebihi saldo kuota kumulatif...; Setiap SKU memiliki kuota disetujui yang masih tersedia.\" padahal total pemakaian = total kuota -> DEF-01."
+  "aktual": "E-PO PO-YFI-2026-0003 (forecast T+3): Disetujui, penyetuju id=2, kode verifikasi 7E51-195F-DDC5, log tercatat. NAMUN E-PO PO-YFI-2026-0001 (forecast T+2, A 2.000) GAGAL disetujui: \"E-PO belum lolos pemeriksaan: Kuantitas tiap SKU tidak melebihi saldo kuota kumulatif...; Setiap SKU memiliki kuota disetujui yang masih tersedia.\" padahal total pemakaian = total kuota -> DEF-01."
  },
  "TC-EPO-35": {
   "lulus": true,
@@ -149,7 +149,7 @@
  },
  "TC-EPO-38": {
   "lulus": true,
-  "aktual": "Dokumen PO memuat nomor PO-YFI-2026-0003, SKU-A 2.500 + SKU-B 1.500 = 4.000 karton (2,00 kontainer), kode verifikasi 1F5F-7DEB-EA16; dokumen PO Draft -> HTTP 404."
+  "aktual": "Dokumen PO memuat nomor PO-YFI-2026-0003, SKU-A 2.500 + SKU-B 1.500 = 4.000 karton (2,00 kontainer), kode verifikasi 7E51-195F-DDC5; dokumen PO Draft -> HTTP 404."
  },
  "TC-EPO-39": {
   "lulus": true,
