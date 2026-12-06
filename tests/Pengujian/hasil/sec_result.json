@@ -1,0 +1,50 @@
+{
+ "S-03": {
+  "lulus": true,
+  "aktual": "Distributor-2 -> dokumen PO D1: HTTP 403; hapus forecast D1: HTTP 403; hapus E-PO D1: HTTP 403; jumlah forecast tidak berubah (4)."
+ },
+ "S-04": {
+  "lulus": true,
+  "aktual": "POST tanpa _token dengan cookie sesi valid -> HTTP 419 (Page Expired)."
+ },
+ "S-05": {
+  "lulus": true,
+  "aktual": "Payload `' OR '1'='1` pada periode (GET/POST) tidak menimbulkan galat 500 dan divalidasi; login `' OR 1=1--` ditolak; catatan `'; DROP TABLE forecast;--` diproses sebagai teks, tabel forecast tetap ada."
+ },
+ "S-06": {
+  "lulus": true,
+  "aktual": "Catatan `<script>alert(1)</script>` tersimpan; pada halaman Antrean, Detail Forecast, Hitung Forecast, dan Log Aktivitas: kemunculan mentah = 0, versi ter-escape = 4."
+ },
+ "T-05": {
+  "lulus": true,
+  "aktual": "Nama wilayah diisi <img src=x onerror=alert(1)>; halaman /monitoring (blok ETA & Peringatan Keterlambatan) ter-escape."
+ },
+ "S-08": {
+  "lulus": true,
+  "aktual": "Cookie sesi: laravel-session=…; expires=Sun, 06 Dec 2026 19:29:25 GMT; Max-Age=7200; path=/; httponly; samesite=lax. Pakai cookie lama sebelum logout = HTTP 200; logout POST = HTTP 302; setelah logout = HTTP 302. Atribut Secure tidak ada karena pengujian lokal HTTP."
+ },
+ "S-09": {
+  "lulus": true,
+  "aktual": "Sandi baru `abc`, `abcdefgh`, `Abcdefgh` ditolak oleh kebijakan; `Abcdefg1` diterima (min. 8 karakter, huruf besar, kecil, angka). Sandi uji dipulihkan (login ulang: True)."
+ },
+ "S-10": {
+  "lulus": true,
+  "aktual": "Header keamanan pada respons lokal /login: ada = ['X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy', 'Content-Security-Policy']; tidak ada = ['Strict-Transport-Security']."
+ },
+ "S-11": {
+  "lulus": true,
+  "aktual": "Log aktivitas modul E-PO memuat 139 entri dengan jenis aksi: Ajukan PO Dumai Agustus, Ajukan PO Padang, Ajukan PO Padang Desember, Ajukan PO Padang November, Ajukan forecast, Catatan FC, Hapus E-PO PO-YFI-2026-0001, Hapus E-PO PO-YFI-2026-0002, Hapus forecast, Kirim E-PO PO-YFI-2026-0001, Kirim E-PO PO-YFI-2026-0002, Kirim E-PO PO-YFI-2026-0003, Kirim E-PO PO-YFI-2026-0004, Mulai proses E-PO PO-YFI-2026-0003, Mulai proses forecast FC, Setujui E-PO PO-YFI-2026-0001, Setujui E-PO PO-YFI-2026-0002, Setujui E-PO PO-YFI-2026-0003, Setujui PO Padang, Setujui PO Padang Desember, Setujui PO Padang November, Setujui forecast Dumai Agustus, Setujui forecast Padang Agustus, Setujui forecast Padang Desember, Setujui forecast Padang November, Setujui kuota (disesuaikan) FC, Setujui kuota sesuai usulan FC, Simpan draft E-PO PO-YFI-2026-0001, Simpan draft E-PO PO-YFI-2026-0002, Simpan draft forecast, Simpan draft kuota FC."
+ },
+ "S-12": {
+  "lulus": true,
+  "aktual": "Akun dinonaktifkan saat sesi aktif: permintaan berikutnya -> HTTP 302 ke http://127.0.0.1:8001/login ; akun diaktifkan kembali setelah uji."
+ },
+ "T-07": {
+  "lulus": true,
+  "aktual": "GET /logout ditolak (HTTP 405); logout hanya menerima POST dengan token CSRF."
+ },
+ "S-07": {
+  "lulus": true,
+  "aktual": "15 percobaan sandi salah beruntun: kode respons [302, 429]; pembatasan percobaan merespons HTTP 429."
+ }
+}

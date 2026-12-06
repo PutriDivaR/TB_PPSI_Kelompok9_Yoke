@@ -1,0 +1,183 @@
+{
+ "dist": [
+  [
+   "/login",
+   30,
+   66,
+   54,
+   75,
+   261,
+   13.5
+  ],
+  [
+   "/e-po/distributor/hitung-forecast",
+   30,
+   204,
+   201,
+   231,
+   300,
+   53.4
+  ],
+  [
+   "/e-po/distributor/ajukan-forecast?periode=2027-02",
+   30,
+   131,
+   123,
+   157,
+   232,
+   39.9
+  ],
+  [
+   "/e-po/distributor/input-epo?forecast=3",
+   30,
+   145,
+   146,
+   159,
+   209,
+   62.6
+  ],
+  [
+   "/e-po/distributor/epo-selesai",
+   30,
+   132,
+   127,
+   149,
+   215,
+   46.2
+  ]
+ ],
+ "log": [
+  [
+   "/e-po/logistik/antrean",
+   30,
+   156,
+   151,
+   181,
+   220,
+   47.5
+  ],
+  [
+   "/e-po/logistik/forecast/1",
+   30,
+   111,
+   107,
+   122,
+   212,
+   42.8
+  ],
+  [
+   "/monitoring",
+   30,
+   161,
+   160,
+   180,
+   189,
+   59.0
+  ]
+ ],
+ "p03": [
+  278,
+  275,
+  317,
+  404,
+  true
+ ],
+ "vitals": [
+  [
+   "Login",
+   "mobile",
+   {
+    "fcp": 4524,
+    "lcp": 4524,
+    "cls": 0.001,
+    "tbt": 1548,
+    "ttfb": 152.8,
+    "load": 5832
+   }
+  ],
+  [
+   "Hitung Forecast",
+   "mobile",
+   {
+    "fcp": 540,
+    "lcp": 540,
+    "cls": 0,
+    "tbt": 42,
+    "ttfb": 210.4,
+    "load": 748.6
+   }
+  ],
+  [
+   "Input E-PO",
+   "mobile",
+   {
+    "fcp": 648,
+    "lcp": 648,
+    "cls": 0,
+    "tbt": 319,
+    "ttfb": 183.8,
+    "load": 1170.2
+   }
+  ],
+  [
+   "Antrean E-PO",
+   "mobile",
+   {
+    "fcp": 504,
+    "lcp": 504,
+    "cls": 0,
+    "tbt": 35,
+    "ttfb": 162.7,
+    "load": 687.9
+   }
+  ],
+  [
+   "Login",
+   "desktop",
+   {
+    "fcp": 1788,
+    "lcp": 1788,
+    "cls": 0.0,
+    "tbt": 127,
+    "ttfb": 84.7,
+    "load": 2147
+   }
+  ],
+  [
+   "Hitung Forecast",
+   "desktop",
+   {
+    "fcp": 464,
+    "lcp": 464,
+    "cls": 0,
+    "tbt": 0,
+    "ttfb": 302.2,
+    "load": 514.6
+   }
+  ],
+  [
+   "Input E-PO",
+   "desktop",
+   {
+    "fcp": 388,
+    "lcp": 388,
+    "cls": 0.005,
+    "tbt": 43,
+    "ttfb": 156.1,
+    "load": 437.1
+   }
+  ],
+  [
+   "Antrean E-PO",
+   "desktop",
+   {
+    "fcp": 324,
+    "lcp": 324,
+    "cls": 0,
+    "tbt": 0,
+    "ttfb": 172.1,
+    "load": 380.3
+   }
+  ]
+ ]
+}

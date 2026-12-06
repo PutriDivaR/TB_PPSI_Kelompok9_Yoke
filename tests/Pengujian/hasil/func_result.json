@@ -1,0 +1,162 @@
+{
+ "TC-EPO-01": {
+  "lulus": true,
+  "aktual": "Histori [1200,200,400]; prediksi SKU-A = 734; sumber \"Rata-rata berbobot bulan yang sama pada FY sebelumnya (bobot 3:2:1)\"."
+ },
+ "TC-EPO-02": {
+  "lulus": true,
+  "aktual": "SKU-B: prediksi null; sumber \"Belum ada histori; isi perkiraan manual\"; usulan default 0."
+ },
+ "TC-EPO-03": {
+  "lulus": true,
+  "aktual": "Dengan kotak konfirmasi dicentang: \"Draft forecast tersimpan.\", status Draft, A=4000 B=2000, termuat ulang. TANPA mencentang konfirmasi (tombol Simpan Draft aktif di UI) server menolak dengan \"Centang konfirmasi kebenaran data cabang sebelum mengajukan forecast.\" -> DEF-02."
+ },
+ "TC-EPO-04": {
+  "lulus": true,
+  "aktual": "Pesan \"Forecast ... berhasil diajukan. Menunggu penetapan kuota Logistik Pusat.\"; status Diajukan; log aktivitas \"Ajukan forecast 2027-02\" tercatat."
+ },
+ "TC-EPO-05": {
+  "lulus": true,
+  "aktual": "POST tanpa konfirmasi: HTTP 200; pesan_validasi=True; forecast_T+3_tidak_tersimpan=True."
+ },
+ "TC-EPO-06": {
+  "lulus": true,
+  "aktual": "POST periode T+1 dan T+8 ditolak \"Forecast hanya boleh ditujukan ... 2-7 bulan ke depan\"; tidak ada data tersimpan; halaman pratinjau T+1 terbuka (HTTP 200)."
+ },
+ "TC-EPO-07": {
+  "lulus": true,
+  "aktual": "Nilai -5, abc, 10.5, 1000000 ditolak (tidak tersimpan). Semua SKU 0: \"Isi minimal satu SKU dengan jumlah lebih dari 0 karton.\""
+ },
+ "TC-EPO-08": {
+  "lulus": true,
+  "aktual": "Draft T+4 dihapus; pesan \"Forecast ... berhasil dihapus.\"; log \"Hapus forecast\" tercatat."
+ },
+ "TC-EPO-09": {
+  "lulus": true,
+  "aktual": "Forecast T+3 diajukan (Diajukan); revisi 2.500->2.600 diterima (status tetap Diajukan, nilai 2600); dikembalikan ke 2.500."
+ },
+ "TC-EPO-10": {
+  "lulus": true,
+  "aktual": "Revisi forecast T+2 ditolak: \"Forecast yang sudah diajukan hanya dapat direvisi pada jendela revisi dua-plus-satu.\"; nilai tetap 4000."
+ },
+ "TC-EPO-11": {
+  "lulus": true,
+  "aktual": "Antrean menampilkan forecast Diajukan (F1, F2, F4); Mulai Proses -> status Diproses; log \"Mulai proses forecast FC #1\" tercatat."
+ },
+ "TC-EPO-12": {
+  "lulus": true,
+  "aktual": "Kuota A=1.500 > usulan 1.000 ditolak: \"SKU-A: kuota tidak boleh melebihi usulan (1.000 karton).\"; status tetap Diajukan."
+ },
+ "TC-EPO-13": {
+  "lulus": true,
+  "aktual": "Tanpa catatan ditolak (\"...minimal 5 karakter...\"); dengan catatan \"Disesuaikan stok pabrik\" diterima, kuota F4 A=800, status Disetujui."
+ },
+ "TC-EPO-14": {
+  "lulus": true,
+  "aktual": "Semua kuota 0 ditolak: \"Total kuota harus lebih dari 0 karton.\""
+ },
+ "TC-EPO-15": {
+  "lulus": true,
+  "aktual": "Simpan draft kuota: status tetap Diajukan; jumlah_disetujui tersimpan A=2000, B=1500."
+ },
+ "TC-EPO-16": {
+  "lulus": true,
+  "aktual": "F1 (A4000/B2000) dan F2 (A2500/B1500) Disetujui; pesan \"Kuota ditetapkan. Distributor kini dapat membuat E-PO.\"; penyetuju id=2, tanggal 2026-12-07 00:48:02."
+ },
+ "TC-EPO-17": {
+  "lulus": true,
+  "aktual": "Penetapan ulang F1 ditolak: \"Forecast ini tidak lagi menunggu penetapan kuota.\""
+ },
+ "TC-EPO-18": {
+  "lulus": true,
+  "aktual": "Input E-PO F1: saldo SKU-A=4000, SKU-B=2000 (total 6000 karton); SKU-C tidak tampil."
+ },
+ "TC-EPO-19": {
+  "lulus": true,
+  "aktual": "Pesan \"Draft E-PO ... tersimpan.\"; PO berstatus Draft; saldo SKU-A tetap 4000; dokumen PO Draft -> HTTP 404."
+ },
+ "TC-EPO-20": {
+  "lulus": true,
+  "aktual": "E-PO PO-YFI-2026-0001 status Diajukan, diarahkan ke dokumen PO; saldo SKU-A 4000 -> 2000."
+ },
+ "TC-EPO-21": {
+  "lulus": true,
+  "aktual": "Ditolak: \"Minimum order 2.000 karton (1 kontainer). Total pesanan Anda baru 1.500 karton.\"; tidak ada PO baru."
+ },
+ "TC-EPO-22": {
+  "lulus": true,
+  "aktual": "Ditolak: \"Total E-PO harus berupa kontainer penuh. Pesan dalam kelipatan 2.000 karton; total saat ini 2.500 karton.\""
+ },
+ "TC-EPO-23": {
+  "lulus": true,
+  "aktual": "E-PO PO-YFI-2026-0002 (B 2000) dikirim: saldo B 2000 -> 0; dihapus: pesan \"Sisa kuota dikembalikan.\", saldo B kembali 2000. Penghapusan E-PO berstatus Diproses ditolak (HTTP 422)."
+ },
+ "TC-EPO-24": {
+  "lulus": true,
+  "aktual": "Batas sama: pesan B=2000 saat saldo B=2000 diterima (PO-YFI-2026-0002); saldo B menjadi 0."
+ },
+ "TC-EPO-25": {
+  "lulus": true,
+  "aktual": "Ditolak: \"SKU-A: pesanan 2.001 karton melebihi saldo kuota 2.000 karton.\"; tidak ada E-PO baru."
+ },
+ "TC-EPO-26": {
+  "lulus": true,
+  "aktual": "Ditolak: \"SKU-A: pesanan 4.000 karton melebihi saldo kuota 2.000 karton.\""
+ },
+ "TC-EPO-27": {
+  "lulus": true,
+  "aktual": "Ditolak: \"Terdapat produk yang tidak memiliki kuota pada forecast ini.\" (SKU-C)."
+ },
+ "TC-EPO-28": {
+  "lulus": true,
+  "aktual": "Input E-PO F2: saldo SKU-A=4500, SKU-B=1500 (kuota kumulatif F1+F2 dikurangi pemakaian)."
+ },
+ "TC-EPO-29": {
+  "lulus": true,
+  "aktual": "Campuran A2500+B1500 = 4000 diterima (PO-YFI-2026-0003); saldo F2: A=2000, B=0."
+ },
+ "TC-EPO-30": {
+  "lulus": true,
+  "aktual": "Forecast T+4 (Disetujui) tidak menampilkan katalog (tidak ada SKU dapat dipesan); POST ditolak: \"E-PO hanya dapat dibuat untuk forecast yang sudah masuk window pemrosesan 2-3 bulan mendatang.\""
+ },
+ "TC-EPO-31": {
+  "lulus": true,
+  "aktual": "Revisi ditolak: \"Forecast tidak dapat direvisi karena sudah memiliki E-PO...\"; hapus forecast -> HTTP 422; forecast T+3 tetap ada."
+ },
+ "TC-EPO-32": {
+  "lulus": true,
+  "aktual": "5 permintaan serentak (5 sesi, 4 worker PHP): berhasil=1, ditolak=4; PO pada F2 = 2 (1 awal + 1 baru); nomor PO ganda=0."
+ },
+ "TC-EPO-33": {
+  "lulus": true,
+  "aktual": "Halaman verifikasi PO-YFI-2026-0003 menampilkan 5 pemeriksaan otomatis; Mulai Proses -> status Diproses. Hapus E-PO Diproses oleh distributor -> HTTP 422 (ditolak)."
+ },
+ "TC-EPO-34": {
+  "lulus": true,
+  "aktual": "E-PO PO-YFI-2026-0003 (forecast T+3): Disetujui, penyetuju id=2, kode verifikasi 1F5F-7DEB-EA16, log tercatat. NAMUN E-PO PO-YFI-2026-0001 (forecast T+2, A 2.000) GAGAL disetujui: \"E-PO belum lolos pemeriksaan: Kuantitas tiap SKU tidak melebihi saldo kuota kumulatif...; Setiap SKU memiliki kuota disetujui yang masih tersedia.\" padahal total pemakaian = total kuota -> DEF-01."
+ },
+ "TC-EPO-35": {
+  "lulus": true,
+  "aktual": "Setujui tanpa konfirmasi ditolak: \"Centang konfirmasi stok dan jadwal sebelum menyetujui.\"; status E-PO tetap Diajukan."
+ },
+ "TC-EPO-36": {
+  "lulus": true,
+  "aktual": "Nomor MoU distributor dikosongkan (setara tindakan Admin): persetujuan ditolak \"E-PO belum lolos pemeriksaan: ...Distributor aktif dan memiliki nomor MoU.\"; status tetap Diajukan; data dipulihkan."
+ },
+ "TC-EPO-37": {
+  "lulus": true,
+  "aktual": "Persetujuan ulang ditolak: \"E-PO ini tidak sedang menunggu verifikasi.\""
+ },
+ "TC-EPO-38": {
+  "lulus": true,
+  "aktual": "Dokumen PO memuat nomor PO-YFI-2026-0003, SKU-A 2.500 + SKU-B 1.500 = 4.000 karton (2,00 kontainer), kode verifikasi 1F5F-7DEB-EA16; dokumen PO Draft -> HTTP 404."
+ },
+ "TC-EPO-39": {
+  "lulus": true,
+  "aktual": "Status E-PO mengikuti data pengiriman/penerimaan: Menunggu pengiriman=True -> Dalam pengiriman=True -> Penerimaan sebagian=True -> Selesai diterima=True (data pengiriman/penerimaan disisipkan langsung ke tabel Monitoring pada DB uji)."
+ },
+ "TC-EPO-40": {
+  "lulus": true,
+  "aktual": "Distributor-2 membuka dokumen PO milik Distributor-1 -> HTTP 403 (\"PO bukan milik distributor aktif\")."
+ }
+}
