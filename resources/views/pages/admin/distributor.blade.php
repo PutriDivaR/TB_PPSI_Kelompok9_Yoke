@@ -62,8 +62,8 @@
         <form action="{{ route('admin.distributor.store') }}" method="POST" class="space-y-4">
             @csrf
 
-            <!-- 3 Fields Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- 4 Fields Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                     <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                         NAMA PERUSAHAAN <span class="text-red-500">*</span>
@@ -96,6 +96,19 @@
                            name="telepon"
                            value="{{ old('telepon') }}"
                            placeholder="0xxx-xxx-xxx"
+                           class="w-full bg-[#EBF3FB] border border-blue-100 rounded-xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                        NOMOR MOU <span class="text-red-500">*</span>
+                    </label>
+                    <input type="text"
+                           name="nomor_mou"
+                           value="{{ old('nomor_mou') }}"
+                           placeholder="MOU-xxxx/xx"
+                           required
+                           maxlength="60"
                            class="w-full bg-[#EBF3FB] border border-blue-100 rounded-xl px-4 py-2.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
             </div>

@@ -332,9 +332,12 @@ class AdminPortalController extends Controller
             'kontak' => ['required', 'string', 'max:60'],
             'telepon' => ['nullable', 'string', 'max:60'],
             'wilayah' => ['required', 'string', Rule::in(['Sumbar', 'Riau'])],
+            // Wajib: verifikasi E-PO menolak distributor tanpa nomor MoU.
+            'nomor_mou' => ['required', 'string', 'max:60'],
         ], [
             'nama.required' => 'Nama perusahaan distributor wajib diisi.',
             'kontak.required' => 'Nama kontak resmi wajib diisi.',
+            'nomor_mou.required' => 'Nomor MoU wajib diisi.',
             'wilayah.required' => 'Cakupan wilayah wajib dipilih.',
             'wilayah.in' => 'Pilih cakupan wilayah yang tersedia.',
         ]);
@@ -352,6 +355,7 @@ class AdminPortalController extends Controller
                 'nama' => $nilai['nama'],
                 'id_wilayah' => $wilayah->id_wilayah,
                 'kontak' => $nilai['kontak'].(! empty($nilai['telepon'] ?? null) ? ' ('.$nilai['telepon'].')' : ''),
+                'nomor_mou' => trim($nilai['nomor_mou']),
                 'status_aktif' => true,
             ]);
 
