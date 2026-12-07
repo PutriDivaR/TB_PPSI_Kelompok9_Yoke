@@ -349,6 +349,19 @@ class AdminPortalTest extends TestCase
         $this->assertTrue($admin->fresh()->status_aktif);
     }
 
+    public function test_new_distributor_requires_and_stores_mou_number(): void
+    {
+        $admin = $this->buatPengguna('Admin');
+        $data = ['nama' => 'PT Distributor Baru', 'kontak' => 'Budi Santoso', 'telepon' => '08123456789', 'wilayah' => 'Sumbar'];
+
+        $this->actingAs($admin)->post(route('admin.distributor.store'), $data)->assertSessionHasErrors('nomor_mou');
+        $this->assertDatabaseMissing('distributor', ['nama' => 'PT Distributor Baru']);
+
+        $this->actingAs($admin)->post(route('admin.distributor.store'), $data + ['nomor_mou' => ' MOU-2026/010 '])
+            ->assertRedirect(route('admin.distributor'))->assertSessionHas('success');
+        $this->assertDatabaseHas('distributor', ['nama' => 'PT Distributor Baru', 'nomor_mou' => 'MOU-2026/010', 'status_aktif' => true]);
+    }
+
     public function test_admin_can_update_distributor_data(): void
     {
         $admin = $this->buatPengguna('Admin');
