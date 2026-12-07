@@ -1,0 +1,187 @@
+{
+ "dist": [
+  [
+   "/login",
+   30,
+   53,
+   50,
+   57,
+   110,
+   13.5
+  ],
+  [
+   "/e-po/distributor/ajukan-forecast?periode=2027-02",
+   30,
+   124,
+   124,
+   143,
+   159,
+   39.9
+  ],
+  [
+   "/e-po/distributor/input-epo?forecast=3",
+   30,
+   136,
+   132,
+   158,
+   162,
+   62.6
+  ],
+  [
+   "/pelaporan",
+   30,
+   80,
+   82,
+   89,
+   103,
+   61.3
+  ]
+ ],
+ "log": [
+  [
+   "/e-po/logistik/antrean",
+   30,
+   144,
+   145,
+   162,
+   169,
+   47.5
+  ],
+  [
+   "/monitoring",
+   30,
+   150,
+   149,
+   171,
+   198,
+   59.0
+  ]
+ ],
+ "sam": [
+  [
+   "/klaim/sam/antrean",
+   30,
+   98,
+   96,
+   115,
+   123,
+   36.3
+  ]
+ ],
+ "adm": [
+  [
+   "/admin/log-aktivitas",
+   30,
+   156,
+   154,
+   187,
+   195,
+   289.1
+  ]
+ ],
+ "p03": [
+  276,
+  272,
+  329,
+  352,
+  true
+ ],
+ "vitals": [
+  [
+   "Login",
+   "mobile",
+   {
+    "fcp": 4364,
+    "lcp": 4364,
+    "cls": 0.001,
+    "tbt": 1497,
+    "ttfb": 152.7,
+    "load": 5670.8
+   }
+  ],
+  [
+   "Input E-PO",
+   "mobile",
+   {
+    "fcp": 704,
+    "lcp": 704,
+    "cls": 0,
+    "tbt": 306,
+    "ttfb": 172.2,
+    "load": 1161.7
+   }
+  ],
+  [
+   "Monitoring",
+   "mobile",
+   {
+    "fcp": 784,
+    "lcp": 784,
+    "cls": 0,
+    "tbt": 179,
+    "ttfb": 176.5,
+    "load": 1063.7
+   }
+  ],
+  [
+   "Portal Admin",
+   "mobile",
+   {
+    "fcp": 1212,
+    "lcp": 1212,
+    "cls": 0,
+    "tbt": 1450,
+    "ttfb": 177,
+    "load": 3349.2
+   }
+  ],
+  [
+   "Login",
+   "desktop",
+   {
+    "fcp": 916,
+    "lcp": 916,
+    "cls": 0.0,
+    "tbt": 133,
+    "ttfb": 58.1,
+    "load": 1269.3
+   }
+  ],
+  [
+   "Input E-PO",
+   "desktop",
+   {
+    "fcp": 360,
+    "lcp": 360,
+    "cls": 0.005,
+    "tbt": 25,
+    "ttfb": 180.9,
+    "load": 436.2
+   }
+  ],
+  [
+   "Monitoring",
+   "desktop",
+   {
+    "fcp": 376,
+    "lcp": 376,
+    "cls": 0,
+    "tbt": 0,
+    "ttfb": 184.4,
+    "load": 407.4
+   }
+  ],
+  [
+   "Portal Admin",
+   "desktop",
+   {
+    "fcp": 456,
+    "lcp": 456,
+    "cls": 0.161,
+    "tbt": 119,
+    "ttfb": 177.8,
+    "load": 677.7
+   }
+  ]
+ ]
+}

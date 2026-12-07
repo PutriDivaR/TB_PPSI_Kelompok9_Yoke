@@ -209,10 +209,9 @@ class DistributorEPOController extends Controller
             'aksi' => ['required', 'in:draft,kirim'],
             'usulan' => ['nullable', 'array'],
             'usulan.*' => ['nullable', 'integer', 'min:0', 'max:999999'],
-            'konfirmasi' => ['nullable', 'required_if:aksi,kirim', 'accepted'],
+            'konfirmasi' => ['nullable', 'accepted_if:aksi,kirim'],
         ], [
-            'konfirmasi.accepted' => 'Centang konfirmasi kebenaran data cabang sebelum mengajukan forecast.',
-            'konfirmasi.required_if' => 'Centang konfirmasi kebenaran data cabang sebelum mengajukan forecast.',
+            'konfirmasi.accepted_if' => 'Centang konfirmasi kebenaran data cabang sebelum mengajukan forecast.',
             'usulan.*.integer' => 'Jumlah usulan harus berupa bilangan bulat (karton).',
         ]);
         $distributor = $this->distributorAktif($request);
@@ -474,24 +473,40 @@ class DistributorEPOController extends Controller
     // ------------------------------------------------------------------
     public function epoSelesai(Request $request, ?PurchaseOrder $po = null): View
     {
-        $konteks = $this->konteksDistributor($request);
-        if (! $konteks) {
-            return view('pages.e-po.distributor.hitung-forecast', $this->helperTampilan());
-        }
-        $distributor = $konteks['distributor'];
+        $roleName = mb_strtolower(trim((string) $request->user()?->peran?->nama_peran));
+        $samReadOnly = in_array($roleName, ['sam', 'sales area manager'], true);
         $relasi = ['forecast.distributor.wilayah', 'forecast.distributor.penggunaRecord', 'detailPoRecordsAsPo.produk', 'penyetuju', 'pengirimanRecordsAsPo'];
 
-        if ($po) {
+        if ($samReadOnly) {
+            abort_unless($po, 404);
             $po->load($relasi);
+            abort_unless($po->status === self::STATUS_DISETUJUI, 404);
+            $distributor = $po->forecast->distributor;
+            $konteks = ['distributor' => $distributor];
+        } else {
+            $konteks = $this->konteksDistributor($request);
+            if (! $konteks) {
+                return view('pages.e-po.distributor.hitung-forecast', $this->helperTampilan());
+            }
+            $distributor = $konteks['distributor'];
+
+            if ($po) {
+                $po->load($relasi);
+            } else {
+                $po = PurchaseOrder::query()->whereHas('forecast', fn ($q) => $q->where('id_distributor', $distributor->id_distributor))
+                    ->where('status', '!=', self::STATUS_DRAFT)->with($relasi)
+                    ->orderByRaw("CASE status WHEN 'Disetujui' THEN 0 ELSE 1 END")->orderByDesc('tanggal_pengajuan')->first();
+            }
+        }
+
+        if ($po && ! $samReadOnly) {
             abort_unless($po->forecast->id_distributor === $distributor->id_distributor, 403, 'PO bukan milik distributor aktif.');
             abort_if($po->status === self::STATUS_DRAFT, 404);
-        } else {
-            $po = PurchaseOrder::query()->whereHas('forecast', fn ($q) => $q->where('id_distributor', $distributor->id_distributor))
-                ->where('status', '!=', self::STATUS_DRAFT)->with($relasi)
-                ->orderByRaw("CASE status WHEN 'Disetujui' THEN 0 ELSE 1 END")->orderByDesc('tanggal_pengajuan')->first();
         }
 
         return view('pages.e-po.distributor.epo-selesai', $konteks + $this->helperTampilan() + [
+            'distributor' => $distributor,
+            'samReadOnly' => $samReadOnly,
             'po' => $po,
             'dok' => $po ? $this->dokumenPo($po) : null,
             'pabrik' => self::PABRIK,

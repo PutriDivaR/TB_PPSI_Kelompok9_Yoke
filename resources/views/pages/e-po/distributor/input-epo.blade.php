@@ -16,7 +16,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-4">
             @php $langkah = ['Usulan Forecast', 'Input E-PO', 'Dokumen PO Selesai']; $aktif = 2; @endphp
-            <ol class="flex items-center gap-2 text-xs">
+            <ol class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                 @foreach ($langkah as $i => $label)
                     @php $n = $i + 1; @endphp
                     <li class="flex items-center gap-2">

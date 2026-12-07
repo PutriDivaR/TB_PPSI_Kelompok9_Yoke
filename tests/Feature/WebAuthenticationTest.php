@@ -97,6 +97,47 @@ class WebAuthenticationTest extends TestCase
             ->assertSee(route('password.request'));
     }
 
+    public function test_login_page_returns_security_headers(): void
+    {
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+            ->assertHeader('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'self'");
+    }
+
+    public function test_login_attempts_are_rate_limited_per_account_and_ip(): void
+    {
+        $email = 'probe@example.test';
+        RateLimiter::clear('login:'.sha1('127.0.0.1|'.$email));
+        RateLimiter::clear('login-ip:127.0.0.1');
+
+        try {
+            for ($attempt = 0; $attempt < 5; $attempt++) {
+                $this->from(route('login'))->post('/login', ['email' => $email, 'password' => 'salah'])
+                    ->assertStatus(302);
+            }
+
+            $this->from(route('login'))->post('/login', ['email' => $email, 'password' => 'salah'])
+                ->assertStatus(429);
+        } finally {
+            RateLimiter::clear('login:'.sha1('127.0.0.1|'.$email));
+            RateLimiter::clear('login-ip:127.0.0.1');
+        }
+    }
+
+    public function test_logout_accepts_post_only_and_invalidates_the_session(): void
+    {
+        $user = $this->buatPengguna('Admin');
+
+        $this->actingAs($user)->get(route('logout'))->assertMethodNotAllowed();
+        $this->actingAs($user)->post(route('logout'))
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
+    }
+
     public function test_forgot_password_warns_honestly_when_mail_delivery_is_not_configured(): void
     {
         Config::set('mail.default', 'log');

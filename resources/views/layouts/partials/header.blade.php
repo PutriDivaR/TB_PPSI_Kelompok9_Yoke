@@ -7,10 +7,17 @@
     };
 @endphp
 
-<header :class="sidebarOpen ? 'left-64' : 'left-0'" 
-        class="bg-white border-b border-slate-200 h-16 fixed top-0 right-0 z-30 flex items-center justify-between px-6 transition-all duration-300">
+<header :class="sidebarOpen ? '' : 'sidebar-collapsed'"
+        class="app-layout-header bg-white border-b border-slate-200 h-16 fixed top-0 right-0 z-30 flex items-center justify-between px-6 transition-all duration-300">
     
-    <button type="button" @click="sidebarOpen = !sidebarOpen" class="mr-3 rounded-lg border border-slate-200 p-2 text-slate-600" aria-label="Buka atau tutup menu"><i class="fa-solid fa-bars"></i></button>
+    <button type="button"
+            @click="sidebarOpen = !sidebarOpen"
+            :aria-expanded="sidebarOpen.toString()"
+            aria-controls="app-sidebar"
+            class="mr-3 rounded-lg border border-slate-200 p-2 text-slate-600"
+            aria-label="Buka atau tutup menu">
+        <i class="fa-solid fa-bars" aria-hidden="true"></i>
+    </button>
     <!-- Left: Breadcrumbs -->
     <div class="hidden min-w-0 flex-1 items-center space-x-3 text-xs font-medium text-slate-500 lg:flex">
         <span class="text-slate-400">WAYPOINT</span>

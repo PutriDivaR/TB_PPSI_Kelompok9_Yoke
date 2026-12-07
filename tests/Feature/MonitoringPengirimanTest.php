@@ -117,6 +117,23 @@ class MonitoringPengirimanTest extends TestCase
             ->assertSee('Daftar Kontainer Aktif');
     }
 
+    public function test_monitoring_dashboard_escapes_untrusted_destination_names_in_delay_alerts(): void
+    {
+        $payload = '<img src=x onerror=alert(1)>';
+        $this->wilayah->update(['nama_wilayah' => $payload]);
+        $this->pengiriman->update([
+            'eta_awal' => '2000-01-01',
+            'eta_terkini' => '2000-01-01',
+        ]);
+
+        $html = $this->actingAs($this->userDistributor)->get('/monitoring')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString($payload, $html);
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+    }
+
     public function test_monitoring_dashboard_renders_for_logistik(): void
     {
         $response = $this->actingAs($this->userLogistik)->get('/monitoring');

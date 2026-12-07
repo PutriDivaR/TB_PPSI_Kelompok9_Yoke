@@ -1,0 +1,58 @@
+{
+ "UAT-01": {
+  "role": "Distributor",
+  "ok": true,
+  "detik": 4.5,
+  "langkah": 6,
+  "aktual": "Prediksi sistem terisi 734 karton; usulan diubah menjadi A=4000/B=2000; forecast diajukan, status Diajukan."
+ },
+ "UAT-02": {
+  "role": "Logistik Pusat",
+  "ok": true,
+  "detik": 4.9,
+  "langkah": 6,
+  "aktual": "Kuota SKU-A diturunkan 4000->3000 dengan catatan; forecast berstatus Disetujui; kuota tersimpan A=3000, B=2000."
+ },
+ "UAT-03": {
+  "role": "Distributor",
+  "ok": true,
+  "detik": 3.2,
+  "langkah": 5,
+  "aktual": "SKU-A dicari dan ditambahkan ke daftar pesanan, 2.000 karton dikirim; E-PO PO-YFI-2026-0001 berstatus Diajukan."
+ },
+ "UAT-04": {
+  "role": "Distributor",
+  "ok": true,
+  "detik": 1.3,
+  "langkah": 4,
+  "aktual": "Memesan 2.000 karton SKU-A saat saldo 1.000: tombol Kirim nonaktif=True; peringatan/saldo tampil di layar=True."
+ },
+ "UAT-05": {
+  "role": "Logistik Pusat",
+  "ok": true,
+  "detik": 4.2,
+  "langkah": 4,
+  "aktual": "Tombol Setujui aktif=True; status E-PO Disetujui; dokumen PO tampil dengan kode verifikasi E55A-EF78-BE9B."
+ },
+ "UAT-06": {
+  "role": "Distributor",
+  "ok": true,
+  "detik": 1.6,
+  "langkah": 2,
+  "aktual": "Riwayat E-PO menampilkan status penerimaan \"Menunggu pengiriman\" untuk PO-YFI-2026-0001."
+ },
+ "UAT-07": {
+  "role": "Distributor",
+  "ok": true,
+  "detik": 10.9,
+  "langkah": 6,
+  "aktual": "Draft E-PO SKU-B dibuat (draft=1) lalu dihapus lewat tombol Hapus (sisa PO pada forecast=0); saldo kuota tidak berkurang."
+ },
+ "UAT-08": {
+  "role": "Mitra (SAM)",
+  "ok": true,
+  "detik": 1.3,
+  "langkah": 2,
+  "aktual": "Dokumen PO memuat nomor PO, total volume, kode verifikasi (lengkap=True). Akun SAM membuka dokumen PO yang telah disetujui dalam mode baca -> HTTP 200."
+ }
+}

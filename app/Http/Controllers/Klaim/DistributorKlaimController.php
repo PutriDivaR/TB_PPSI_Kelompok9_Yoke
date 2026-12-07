@@ -11,15 +11,13 @@ use App\Models\PenerimaanBarang;
 use App\Models\Pengguna;
 use App\Models\TahunFiskal;
 use App\Services\KlaimService;
-use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Validation\Rule;
 
-class DistributorKlaimController extends Controller implements HasMiddleware
+class DistributorKlaimController extends Controller
 {
     /**
      * Label dan warna lencana per status klaim.
@@ -51,15 +49,6 @@ class DistributorKlaimController extends Controller implements HasMiddleware
     ];
 
     public function __construct(private KlaimService $klaimService) {}
-
-    public static function middleware(): array
-    {
-        return [function (Request $request, Closure $next) {
-            abort_unless(app()->environment(['local', 'testing']), 403, 'Modul Klaim belum memakai autentikasi produksi.');
-
-            return $next($request);
-        }];
-    }
 
     public function beranda(Request $request): View
     {
