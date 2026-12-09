@@ -8,6 +8,7 @@ use App\Models\Pengguna;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 
 class LoginController extends Controller
 {
@@ -56,6 +57,9 @@ class LoginController extends Controller
 
         Auth::login($pengguna);
         $request->session()->regenerate();
+        RateLimiter::clear('login:'.sha1(
+            (string) $request->ip().'|'.strtolower(trim((string) $request->input('email')))
+        ));
 
         // Catat log aktivitas login
         LogAktivitas::create([

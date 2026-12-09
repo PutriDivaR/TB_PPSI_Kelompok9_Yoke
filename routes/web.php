@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Route;
 
 // ==================== AUTENTIKASI ====================
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
-Route::post('/login', [LoginController::class, 'login']);
+Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');
 
 Route::middleware('guest')->controller(PasswordResetController::class)->group(function () {
     Route::get('/forgot-password', 'showLinkRequestForm')->name('password.request');
@@ -28,7 +28,7 @@ Route::middleware('guest')->controller(PasswordResetController::class)->group(fu
 Route::redirect('/', '/login');
 
 Route::middleware(['auth', 'active'])->group(function () {
-    Route::match(['get', 'post'], '/logout', [LoginController::class, 'logout'])->name('logout');
+    Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
     Route::post('/profil/update', [ProfileController::class, 'update'])->name('profil.update');
 
     // ==================== PORTAL ADMIN ====================
@@ -73,6 +73,9 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::get('/input-epo', 'inputEpo')->name('input-epo')->defaults('role', 'distributor');
             Route::post('/input-epo', 'submitEpo')->name('submit-epo')->defaults('role', 'distributor');
             Route::delete('/epo/{po}', 'hapusEpo')->whereNumber('po')->name('hapus-epo')->defaults('role', 'distributor');
+        });
+
+        Route::prefix('distributor')->name('distributor.')->controller(DistributorEPOController::class)->middleware('role:distributor,sam')->group(function () {
             Route::get('/epo-selesai/{po?}', 'epoSelesai')->whereNumber('po')->name('epo-selesai')->defaults('role', 'distributor');
         });
 
@@ -97,6 +100,7 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::post('/store', 'store')->name('store');
             Route::get('/update/{id}', 'updateStatus')->whereNumber('id')->name('update');
             Route::post('/milestone/{id}', 'storeMilestone')->whereNumber('id')->name('milestone.store');
+            Route::post('/{shipment}/invoice', 'storeInvoice')->whereNumber('shipment')->name('invoice.store');
         });
         Route::middleware('role:distributor')->group(function () {
             Route::get('/konfirmasi/{id}', 'konfirmasi')->whereNumber('id')->name('konfirmasi');
@@ -141,7 +145,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     });
 
     Route::get('/pelaporan', [PelaporanController::class, 'index'])
-        ->middleware('role:admin,distributor,logistik pusat,sam')
+        ->middleware('role:distributor,sam')
         ->name('pelaporan.index');
     Route::get('/integrasi-database/status', [PelaporanController::class, 'databaseStatus'])->name('database.status');
 

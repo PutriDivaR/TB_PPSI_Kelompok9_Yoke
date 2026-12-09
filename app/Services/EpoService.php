@@ -17,6 +17,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 class EpoService
 {
@@ -68,29 +69,37 @@ class EpoService
                     && $bulanHistoris->endOfMonth()->lessThanOrEqualTo($asOf);
             })
             ->values();
+        $periodeExpression = match (DB::connection()->getDriverName()) {
+            'mysql' => "DATE_FORMAT(tanggal, '%Y-%m')",
+            'sqlite' => "strftime('%Y-%m', tanggal)",
+            default => throw new LogicException('Driver database tidak didukung untuk agregasi prediksi sell-out.'),
+        };
         $penjualan = SellOut::query()
             ->where('id_distributor', $distributorId)
             ->whereBetween('tanggal', [
                 $target->subYearsNoOverflow(3)->startOfMonth()->toDateString(),
                 $asOf->toDateString(),
             ])
-            ->get(['id_produk', 'tanggal', 'jumlah'])
+            ->select('id_produk')
+            ->selectRaw($periodeExpression.' AS periode_bulan')
+            ->selectRaw('SUM(jumlah) AS jumlah')
+            ->groupBy('id_produk')
+            ->groupByRaw($periodeExpression)
+            ->get()
             ->groupBy('id_produk');
         $produks = Produk::query()->orderBy('kode_sku')->get();
         $tahunHistorisTampilan = $tahunHistoris->map(fn (TahunFiskal $tahun) => [
             'label' => 'FY '.$tahun->tanggal_mulai->year.'/'.$tahun->tanggal_selesai->year,
             'bulan_label' => $bulanHistorisUntuk($tahun)->locale('id')->translatedFormat('F Y'),
         ])->values()->all();
-        $prediksiProduk = $produks->mapWithKeys(function (Produk $produk) use ($penjualan, $tahunHistoris, $target, $bulanHistorisUntuk) {
-            $riwayatProduk = $penjualan->get($produk->id_produk, collect());
+        $prediksiProduk = $produks->mapWithKeys(function (Produk $produk) use ($penjualan, $tahunHistoris, $bulanHistorisUntuk) {
+            $riwayatProduk = $penjualan->get($produk->id_produk, collect())
+                ->mapWithKeys(fn (SellOut $sellOut) => [$sellOut->periode_bulan => (int) $sellOut->jumlah]);
             $historiBulan = [];
             $nilaiMusiman = [];
             foreach ($tahunHistoris as $index => $tahun) {
                 $bulanHistoris = $bulanHistorisUntuk($tahun);
-                $jumlah = (int) $riwayatProduk
-                    ->filter(fn (SellOut $sellOut) => $sellOut->tanggal->month === $target->month
-                        && $sellOut->tanggal->betweenIncluded($tahun->tanggal_mulai, $tahun->tanggal_selesai))
-                    ->sum('jumlah');
+                $jumlah = (int) $riwayatProduk->get($bulanHistoris->format('Y-m'), 0);
                 $historiBulan[] = $jumlah > 0 ? $jumlah : null;
                 if ($jumlah > 0) {
                     $nilaiMusiman[] = [
@@ -106,11 +115,6 @@ class EpoService
                 $sumber = 'Rata-rata berbobot bulan yang sama pada FY sebelumnya (bobot 3:2:1)';
             } else {
                 $bulanTercatat = $riwayatProduk
-                    ->groupBy(fn (SellOut $sellOut) => $sellOut->tanggal->format('Y-m'))
-                    ->map(fn (Collection $rows, string $bulan) => [
-                        'periode' => $bulan,
-                        'jumlah' => (int) $rows->sum('jumlah'),
-                    ])
                     ->sortKeys()
                     ->slice(-self::BULAN_RIWAYAT_PENJUALAN)
                     ->values();
@@ -126,7 +130,7 @@ class EpoService
                 $totalTertimbang = 0.0;
                 foreach ($bulanTercatat as $index => $jumlah) {
                     $bobot = $index + 1;
-                    $totalTertimbang += $jumlah['jumlah'] * $bobot;
+                    $totalTertimbang += $jumlah * $bobot;
                     $totalBobot += $bobot;
                 }
                 $nilai = $totalTertimbang / $totalBobot;
@@ -249,7 +253,8 @@ class EpoService
             ->whereHas('po', fn ($query) => $query
                 ->whereIn('status', ['Diajukan', 'Diproses', 'Disetujui', 'Selesai'])
                 ->when($kecualiPo, fn ($poQuery) => $poQuery->where('id_po', '!=', $kecualiPo))
-                ->whereHas('forecast', $forecastDalamTahun))
+                ->whereHas('forecast', fn ($forecastQuery) => $forecastDalamTahun($forecastQuery)
+                    ->whereDate('periode', '<=', $batasPeriode)))
             ->selectRaw('id_produk, SUM(jumlah_karton) AS jumlah')
             ->groupBy('id_produk')
             ->pluck('jumlah', 'id_produk');

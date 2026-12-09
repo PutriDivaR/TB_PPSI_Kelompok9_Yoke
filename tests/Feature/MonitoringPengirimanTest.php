@@ -12,6 +12,7 @@ use App\Models\Pengiriman;
 use App\Models\Peran;
 use App\Models\PurchaseOrder;
 use App\Models\Wilayah;
+use Illuminate\Support\Str;
 use Tests\Concerns\MembangunSkemaYoke;
 use Tests\TestCase;
 
@@ -116,6 +117,23 @@ class MonitoringPengirimanTest extends TestCase
             ->assertSee('Daftar Kontainer Aktif');
     }
 
+    public function test_monitoring_dashboard_escapes_untrusted_destination_names_in_delay_alerts(): void
+    {
+        $payload = '<img src=x onerror=alert(1)>';
+        $this->wilayah->update(['nama_wilayah' => $payload]);
+        $this->pengiriman->update([
+            'eta_awal' => '2000-01-01',
+            'eta_terkini' => '2000-01-01',
+        ]);
+
+        $html = $this->actingAs($this->userDistributor)->get('/monitoring')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString($payload, $html);
+        $this->assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+    }
+
     public function test_monitoring_dashboard_renders_for_logistik(): void
     {
         $response = $this->actingAs($this->userLogistik)->get('/monitoring');
@@ -130,10 +148,16 @@ class MonitoringPengirimanTest extends TestCase
     public function test_logistik_can_store_new_shipment(): void
     {
         $uniqueContainer = 'CNTR-TEST-'.uniqid();
-        $detailPo = DetailPo::factory()->create(['id_po' => $this->po->id_po, 'jumlah_karton' => 2000]);
+        $poBaru = PurchaseOrder::factory()->create([
+            'id_forecast' => $this->po->id_forecast,
+            'nomor_po' => 'PO-YFI-2026-9001',
+            'status' => 'Disetujui',
+            'tanggal_disetujui' => '2026-11-15 10:00:00',
+        ]);
+        $detailPo = DetailPo::factory()->create(['id_po' => $poBaru->id_po, 'jumlah_karton' => 2000]);
 
         $response = $this->actingAs($this->userLogistik)->post('/monitoring/store', [
-            'id_po' => $this->po->id_po,
+            'id_po' => $poBaru->id_po,
             'nomor_kontainer' => $uniqueContainer,
             'nama_vessel' => 'MV Test Vessel V.1',
             'eta_awal' => '2026-12-05',
@@ -146,6 +170,7 @@ class MonitoringPengirimanTest extends TestCase
         $response->assertSessionHas('success');
 
         $this->assertDatabaseHas('pengiriman', [
+            'id_po' => $poBaru->id_po,
             'nomor_kontainer' => $uniqueContainer,
             'status' => 'Menunggu Muat',
         ]);
@@ -158,31 +183,115 @@ class MonitoringPengirimanTest extends TestCase
             'id_detail_po' => $detailPo->id_detail_po,
             'jumlah_dikirim' => 2000,
         ]);
+
+        // Setelah semua karton PO didaftarkan, PO baru tidak boleh muncul lagi di pilihan dropdown input pengiriman
+        $dashboardHtml = $this->actingAs($this->userLogistik)->get('/monitoring')->assertOk()->getContent();
+        $this->assertStringContainsString('Seluruh E-PO yang disetujui sudah habis dikirim ke kontainer.', $dashboardHtml);
+        $this->assertDoesNotMatchRegularExpression('/<select[^>]*name="id_po"[^>]*>.*?'.preg_quote($poBaru->nomor_po, '/').'.*?<\/select>/s', $dashboardHtml);
     }
 
-    public function test_logistik_ships_only_the_unshipped_balance_of_a_po(): void
+    public function test_logistik_can_split_multi_container_po_and_hides_po_when_remaining_is_zero(): void
     {
-        $detailPo = DetailPo::factory()->create(['id_po' => $this->po->id_po, 'jumlah_karton' => 2000]);
-        DetailPengiriman::factory()->create([
-            'id_pengiriman' => $this->pengiriman->id_pengiriman,
-            'id_detail_po' => $detailPo->id_detail_po,
-            'jumlah_dikirim' => 750,
+        // 1. PO 4.000 karton (2 kontainer @ 2.000 karton)
+        $poBesar = PurchaseOrder::factory()->create([
+            'id_forecast' => $this->po->id_forecast,
+            'nomor_po' => 'PO-BESAR-4000',
+            'status' => 'Disetujui',
         ]);
-        $uniqueContainer = 'CNTR-REMAINDER-'.uniqid();
+        $detailPoBesar = DetailPo::factory()->create(['id_po' => $poBesar->id_po, 'jumlah_karton' => 4000]);
 
+        // Kirim kontainer ke-1 sebanyak 2.000 karton
         $this->actingAs($this->userLogistik)->post('/monitoring/store', [
-            'id_po' => $this->po->id_po,
-            'nomor_kontainer' => $uniqueContainer,
+            'id_po' => $poBesar->id_po,
+            'nomor_kontainer' => 'CNTR-SPLIT-01',
             'eta_awal' => '2026-12-05',
             'eta_terkini' => '2026-12-05',
             'status' => 'Menunggu Muat',
+            'items' => [[
+                'id_detail_po' => $detailPoBesar->id_detail_po,
+                'jumlah_dikirim' => 2000,
+            ]],
         ])->assertRedirect('/monitoring?role=logistik');
 
-        $this->assertDatabaseHas('detail_pengiriman', [
-            'id_pengiriman' => Pengiriman::query()->where('nomor_kontainer', $uniqueContainer)->value('id_pengiriman'),
-            'id_detail_po' => $detailPo->id_detail_po,
-            'jumlah_dikirim' => 1250,
+        // Karena sisa masih 2.000 karton, PO masih muncul di dropdown dengan sisa 2.000 karton
+        $htmlAfterFirst = $this->actingAs($this->userLogistik)->get('/monitoring')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<select[^>]*name="id_po"[^>]*>.*?'.preg_quote($poBesar->nomor_po, '/').'.*?Sisa 2\.000 karton.*?<\/select>/s', $htmlAfterFirst);
+
+        // Tidak boleh mengirim melebihi sisa (misal coba kirim 2.500 padahal sisa 2.000)
+        $this->actingAs($this->userLogistik)->post('/monitoring/store', [
+            'id_po' => $poBesar->id_po,
+            'nomor_kontainer' => 'CNTR-OVER-01',
+            'eta_awal' => '2026-12-06',
+            'eta_terkini' => '2026-12-06',
+            'status' => 'Menunggu Muat',
+            'items' => [[
+                'id_detail_po' => $detailPoBesar->id_detail_po,
+                'jumlah_dikirim' => 2500,
+            ]],
+        ])->assertSessionHasErrors('items');
+
+        // Kirim kontainer ke-2 untuk sisa 2.000 karton
+        $this->actingAs($this->userLogistik)->post('/monitoring/store', [
+            'id_po' => $poBesar->id_po,
+            'nomor_kontainer' => 'CNTR-SPLIT-02',
+            'eta_awal' => '2026-12-07',
+            'eta_terkini' => '2026-12-07',
+            'status' => 'Menunggu Muat',
+            'items' => [[
+                'id_detail_po' => $detailPoBesar->id_detail_po,
+                'jumlah_dikirim' => 2000,
+            ]],
+        ])->assertRedirect('/monitoring?role=logistik');
+
+        // Setelah sisa = 0, PO otomatis hilang dari dropdown dan ditolak bila diinput lagi
+        $this->actingAs($this->userLogistik)->post('/monitoring/store', [
+            'id_po' => $poBesar->id_po,
+            'nomor_kontainer' => 'CNTR-SPLIT-03',
+            'eta_awal' => '2026-12-08',
+            'eta_terkini' => '2026-12-08',
+            'status' => 'Menunggu Muat',
+        ])->assertSessionHasErrors('id_po');
+
+        // 2. PO yang sudah habis dikirim & berstatus Selesai juga tidak muncul di dropdown dan ditolak
+        $poSelesai = PurchaseOrder::factory()->create([
+            'id_forecast' => $this->po->id_forecast,
+            'nomor_po' => 'PO-SELESAI-8888',
+            'status' => 'Disetujui',
         ]);
+        $detailSelesai = DetailPo::factory()->create(['id_po' => $poSelesai->id_po, 'jumlah_karton' => 2000]);
+        $shipSelesai = Pengiriman::factory()->create([
+            'id_po' => $poSelesai->id_po,
+            'nomor_kontainer' => 'CNTR-DONE-888',
+            'status' => 'Selesai',
+            'eta_awal' => '2026-12-05',
+            'eta_terkini' => '2026-12-05',
+        ]);
+        DetailPengiriman::factory()->create([
+            'id_pengiriman' => $shipSelesai->id_pengiriman,
+            'id_detail_po' => $detailSelesai->id_detail_po,
+            'jumlah_dikirim' => 2000,
+        ]);
+
+        // Tambah 1 PO tersedia agar dropdown tetap ter-render untuk diverifikasi
+        $poTersedia = PurchaseOrder::factory()->create([
+            'id_forecast' => $this->po->id_forecast,
+            'nomor_po' => 'PO-TERSEDIA-7777',
+            'status' => 'Disetujui',
+        ]);
+        DetailPo::factory()->create(['id_po' => $poTersedia->id_po, 'jumlah_karton' => 2000]);
+
+        $this->actingAs($this->userLogistik)->post('/monitoring/store', [
+            'id_po' => $poSelesai->id_po,
+            'nomor_kontainer' => 'CNTR-DUPLIKAT-SELESAI',
+            'eta_awal' => '2026-12-05',
+            'eta_terkini' => '2026-12-05',
+            'status' => 'Menunggu Muat',
+        ])->assertSessionHasErrors('id_po');
+
+        $dashboardHtml = $this->actingAs($this->userLogistik)->get('/monitoring')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<select[^>]*name="id_po"[^>]*>.*?'.preg_quote($poTersedia->nomor_po, '/').'.*?<\/select>/s', $dashboardHtml);
+        $this->assertDoesNotMatchRegularExpression('/<select[^>]*name="id_po"[^>]*>.*?'.preg_quote($poBesar->nomor_po, '/').'.*?<\/select>/s', $dashboardHtml);
+        $this->assertDoesNotMatchRegularExpression('/<select[^>]*name="id_po"[^>]*>.*?'.preg_quote($poSelesai->nomor_po, '/').'.*?<\/select>/s', $dashboardHtml);
     }
 
     public function test_logistik_cannot_register_a_shipment_for_an_unapproved_po(): void
@@ -205,8 +314,14 @@ class MonitoringPengirimanTest extends TestCase
 
     public function test_logistik_cannot_register_an_eta_outside_the_forecast_month(): void
     {
+        $poBaru = PurchaseOrder::factory()->create([
+            'id_forecast' => $this->po->id_forecast,
+            'status' => 'Disetujui',
+        ]);
+        DetailPo::factory()->create(['id_po' => $poBaru->id_po, 'jumlah_karton' => 500]);
+
         $this->actingAs($this->userLogistik)->post('/monitoring/store', [
-            'id_po' => $this->po->id_po,
+            'id_po' => $poBaru->id_po,
             'nomor_kontainer' => 'CNTR-WRONG-MONTH-001',
             'eta_awal' => '2027-01-05',
             'eta_terkini' => '2027-01-05',
@@ -286,6 +401,8 @@ class MonitoringPengirimanTest extends TestCase
         $response->assertOk()
             ->assertSee('Pembaruan Status Pengiriman')
             ->assertSee('Progres Pengiriman')
+            ->assertDontSee('name="nomor_invoice"', false)
+            ->assertDontSee('name="nomor_do"', false)
             ->assertSee('Simpan Pembaruan Status');
     }
 
@@ -326,6 +443,8 @@ class MonitoringPengirimanTest extends TestCase
         $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/'.$this->pengiriman->id_pengiriman, [
             'nama_tahap' => 'Muat di Pelabuhan Asal',
             'tanggal_pembaruan' => '2026-12-01',
+            'nomor_invoice' => 'INV-YFI-2026-001',
+            'nomor_do' => 'DO-YFI-2026-001',
         ]);
 
         $response->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman);
@@ -336,6 +455,82 @@ class MonitoringPengirimanTest extends TestCase
             'urutan' => 2,
             'nama_tahap' => 'Muat di Pelabuhan Asal',
         ]);
+    }
+
+    public function test_milestone_update_exceeding_eta_automatically_marks_shipment_as_terlambat(): void
+    {
+        // ETA awal/terkini = 2026-12-01, namun milestone 2 terjadi 2026-12-04 (lewat ETA)
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/'.$this->pengiriman->id_pengiriman, [
+            'nama_tahap' => 'Muat di Pelabuhan Asal',
+            'tanggal_pembaruan' => '2026-12-04',
+            'nomor_invoice' => 'INV-YFI-2026-LATE',
+            'nomor_do' => 'DO-YFI-2026-LATE',
+        ]);
+
+        $response->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman);
+        $response->assertSessionHas('success');
+
+        $this->assertDatabaseHas('pengiriman', [
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'status' => 'Terlambat',
+        ]);
+    }
+
+    public function test_milestone_update_exceeding_stage_sla_automatically_marks_shipment_as_terlambat(): void
+    {
+        // Buat pengiriman baru dengan ETA jauh (2026-12-28) agar belum lewat ETA,
+        // namun milestone 1 tanggal 2026-12-01 dan milestone 2 tanggal 2026-12-09 (8 hari > SLA 5 hari)
+        $poSla = PurchaseOrder::factory()->create([
+            'id_forecast' => $this->po->id_forecast,
+            'status' => 'Disetujui',
+        ]);
+        $shipmentSla = Pengiriman::factory()->create([
+            'id_po' => $poSla->id_po,
+            'nomor_kontainer' => 'CNTR-SLA-CHECK-01',
+            'status' => 'Menunggu Muat',
+            'eta_awal' => '2026-12-28',
+            'eta_terkini' => '2026-12-28',
+        ]);
+        MilestonePengiriman::create([
+            'id_pengiriman' => $shipmentSla->id_pengiriman,
+            'urutan' => 1,
+            'nama_tahap' => 'Booking Dikonfirmasi',
+            'tanggal_pembaruan' => '2026-12-01 08:00:00',
+        ]);
+
+        $response = $this->actingAs($this->userLogistik)->post('/monitoring/milestone/'.$shipmentSla->id_pengiriman, [
+            'nama_tahap' => 'Muat di Pelabuhan Asal',
+            'tanggal_pembaruan' => '2026-12-09',
+            'nomor_invoice' => 'INV-SLA-01',
+            'nomor_do' => 'DO-SLA-01',
+        ]);
+
+        $response->assertRedirect('/monitoring/detail/'.$shipmentSla->id_pengiriman);
+        $this->assertDatabaseHas('pengiriman', [
+            'id_pengiriman' => $shipmentSla->id_pengiriman,
+            'status' => 'Terlambat',
+        ]);
+    }
+
+    public function test_dashboard_detects_active_container_past_eta_or_stage_sla_as_terlambat_in_real_time(): void
+    {
+        // ETA sudah lewat hari ini namun status DB masih "Dalam Perjalanan"
+        $poPast = PurchaseOrder::factory()->create([
+            'id_forecast' => $this->po->id_forecast,
+            'status' => 'Disetujui',
+        ]);
+        Pengiriman::factory()->create([
+            'id_po' => $poPast->id_po,
+            'nomor_kontainer' => 'CNTR-REALTIME-LATE',
+            'status' => 'Dalam Perjalanan',
+            'eta_awal' => now()->subDays(2)->toDateString(),
+            'eta_terkini' => now()->subDays(2)->toDateString(),
+        ]);
+
+        $response = $this->actingAs($this->userLogistik)->get('/monitoring?status=Terlambat');
+        $response->assertOk()
+            ->assertSee('CNTR-REALTIME-LATE')
+            ->assertSee('Terlambat');
     }
 
     public function test_distributor_only_sees_their_own_containers_and_no_distributor_filter(): void
@@ -505,12 +700,109 @@ class MonitoringPengirimanTest extends TestCase
             ->assertSee('Berita Acara Serah Terima')
             ->assertDontSee('Simpan Pembaruan Status');
 
-        // 5. Distributor melihat tanda terima barang (GRN) pada halaman update selesai dan tidak ada form update
-        $distributorUpdateView = $this->actingAs($this->userDistributor)->get('/monitoring/update/'.$this->pengiriman->id_pengiriman);
-        $distributorUpdateView->assertOk()
-            ->assertSee('Tanda Terima')
+        // 5. Distributor melihat status Selesai & Diterima pada halaman detail dan tidak memiliki akses ke form update Logistik
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring/update/'.$this->pengiriman->id_pengiriman)
+            ->assertForbidden();
+
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring/detail/'.$this->pengiriman->id_pengiriman)
+            ->assertOk()
+            ->assertSee('Selesai & Diterima', false)
             ->assertSee('Tanda Terima Barang Elektronik (Electronic GRN)')
             ->assertSee('GRN-')
             ->assertDontSee('Simpan Pembaruan Status');
+        $otherDistributor = Pengguna::factory()->create([
+            'id_peran' => $this->userDistributor->id_peran,
+            'id_distributor' => Distributor::factory()->create()->getKey(),
+        ]);
+        $this->actingAs($otherDistributor)->get('/monitoring/detail/'.$this->pengiriman->id_pengiriman)->assertForbidden();
+    }
+
+    public function test_konfirmasi_terima_button_only_appears_after_shipment_reaches_sampai_di_gudang(): void
+    {
+        // Saat masih di pelabuhan / dalam perjalanan (milestone < 6), tombol Konfirmasi Terima TIDAK boleh muncul
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring')
+            ->assertOk()
+            ->assertSee($this->pengiriman->nomor_kontainer)
+            ->assertDontSee('Konfirmasi Terima');
+
+        // Setelah milestone 6 (Barang Sudah Sampai) tercatat, tombol Konfirmasi Terima muncul
+        MilestonePengiriman::create([
+            'id_pengiriman' => $this->pengiriman->id_pengiriman,
+            'urutan' => 6,
+            'nama_tahap' => 'Barang Sudah Sampai',
+            'tanggal_pembaruan' => now(),
+        ]);
+        $this->pengiriman->update(['status' => 'Sampai di Gudang']);
+
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring')
+            ->assertOk()
+            ->assertSee('Konfirmasi Terima');
+    }
+
+    public function test_dashboard_filters_by_periode_and_sampai_di_gudang_status_accurately(): void
+    {
+        $forecastOktober = Forecast::factory()->create([
+            'id_distributor' => $this->distributor->id_distributor,
+            'periode' => '2026-10-01',
+            'status' => 'Disetujui',
+        ]);
+        $poOktober = PurchaseOrder::factory()->create([
+            'id_forecast' => $forecastOktober->id_forecast,
+            'status' => 'Disetujui',
+        ]);
+        Pengiriman::factory()->create([
+            'id_po' => $poOktober->id_po,
+            'nomor_kontainer' => 'CNTR-OKT-001',
+            'status' => 'Sampai di Gudang',
+            'eta_awal' => '2026-10-15',
+            'eta_terkini' => '2026-10-15',
+        ]);
+
+        // Filter periode 2026-10 hanya menampilkan CNTR-OKT-001 di tabel, tidak menampilkan CNTR-2026-001 (Des 2026)
+        $htmlPeriode = $this->actingAs($this->userLogistik)
+            ->get('/monitoring?periode=2026-10')
+            ->assertOk()
+            ->getContent();
+        $tbodyPeriode = Str::before(Str::after($htmlPeriode, '<tbody class="divide-y divide-slate-200/80 font-medium">'), '</tbody>');
+        $this->assertStringContainsString('CNTR-OKT-001', $tbodyPeriode);
+        $this->assertStringNotContainsString($this->pengiriman->nomor_kontainer, $tbodyPeriode);
+
+        // Filter status "Sampai di Gudang" menampilkan CNTR-OKT-001 di tabel, tidak menampilkan CNTR-2026-001
+        $htmlStatus = $this->actingAs($this->userLogistik)
+            ->get('/monitoring?status=Sampai+di+Gudang')
+            ->assertOk()
+            ->getContent();
+        $tbodyStatus = Str::before(Str::after($htmlStatus, '<tbody class="divide-y divide-slate-200/80 font-medium">'), '</tbody>');
+        $this->assertStringContainsString('CNTR-OKT-001', $tbodyStatus);
+        $this->assertStringNotContainsString($this->pengiriman->nomor_kontainer, $tbodyStatus);
+    }
+
+    public function test_konfirmasi_redirects_cleanly_when_shipment_is_not_arrived_or_already_completed(): void
+    {
+        // Saat pengiriman masih di tahap 1 (belum sampai di gudang), halaman konfirmasi redirect ke detail dengan error
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman)
+            ->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman)
+            ->assertSessionHas('error', 'Konfirmasi penerimaan tersedia setelah barang tercatat sampai di gudang.');
+
+        // Distributor lain tidak boleh mengakses halaman konfirmasi pengiriman milik distributor ini
+        $otherDistributor = Pengguna::factory()->create([
+            'id_peran' => $this->userDistributor->id_peran,
+            'id_distributor' => Distributor::factory()->create()->getKey(),
+        ]);
+        $this->actingAs($otherDistributor)
+            ->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman)
+            ->assertForbidden();
+
+        // Saat pengiriman sudah berstatus Selesai, halaman konfirmasi redirect ke detail dengan info
+        $this->pengiriman->update(['status' => 'Selesai']);
+        $this->actingAs($this->userDistributor)
+            ->get('/monitoring/konfirmasi/'.$this->pengiriman->id_pengiriman)
+            ->assertRedirect('/monitoring/detail/'.$this->pengiriman->id_pengiriman)
+            ->assertSessionHas('info', 'Seluruh jumlah pengiriman sudah tercatat diterima.');
     }
 }

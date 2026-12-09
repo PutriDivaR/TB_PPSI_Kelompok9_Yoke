@@ -1,5 +1,27 @@
 @import 'tailwindcss';
 
+[x-cloak] {
+    display: none !important;
+}
+
+.app-layout-header {
+    left: 0;
+}
+
+.app-content-panel {
+    margin-left: 0;
+}
+
+@media (min-width: 1024px) {
+    .app-layout-header:not(.sidebar-collapsed) {
+        left: 16rem;
+    }
+
+    .app-content-panel:not(.sidebar-collapsed) {
+        margin-left: 16rem;
+    }
+}
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 

@@ -32,7 +32,7 @@
                 $langkah = ['Usulan Forecast', 'Input E-PO', 'Dokumen PO Selesai'];
                 $aktif = $siapInputEpo ? 2 : 1;
             @endphp
-            <ol class="flex items-center gap-2 text-xs">
+            <ol class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                 @foreach ($langkah as $i => $label)
                     @php $n = $i + 1; @endphp
                     <li class="flex items-center gap-2">
@@ -186,7 +186,7 @@
     {{-- RIWAYAT FORECAST & E-PO --}}
     <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" x-data="{ tab: 'forecast', q: '' }">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 pt-4">
-            <div class="flex gap-6 text-sm">
+            <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                 <button type="button" @click="tab='forecast'" class="border-b-2 pb-3 font-bold transition" :class="tab==='forecast' ? 'border-red-600 text-red-600' : 'border-transparent text-slate-500'">
                     Riwayat Forecast <span class="ml-1 rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-700">{{ $riwayat->count() }}</span>
                 </button>
@@ -253,7 +253,7 @@
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($riwayatEpo as $po)
                         @php $bp = $badge($po->status, 'po'); @endphp
-                        <tr class="hover:bg-slate-50" x-show="@js(strtolower($po->nomor_po.' '.$tanggalEpo($po->forecast->periode, 'F Y').' '.$po->status))->includes(q.toLowerCase())">
+                        <tr class="hover:bg-slate-50" x-show="@js(strtolower($po->nomor_po.' '.$tanggalEpo($po->forecast->periode, 'F Y').' '.$po->status)).includes(q.toLowerCase())">
                             <td class="px-4 py-3 font-mono text-xs font-bold text-red-600">{{ $po->nomor_po }}</td>
                             <td class="px-4 py-3">{{ $tanggalEpo($po->forecast->periode, 'F Y') }}</td>
                             <td class="px-4 py-3 text-right font-semibold">{{ number_format($po->total_karton, 0, ',', '.') }}</td>
@@ -292,7 +292,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($riwayatEpoSelesai as $po)
-                        <tr class="hover:bg-slate-50" x-show="@js(strtolower($po->nomor_po.' '.$tanggalEpo($po->forecast->periode, 'F Y')))->includes(q.toLowerCase())">
+                        <tr class="hover:bg-slate-50" x-show="@js(strtolower($po->nomor_po.' '.$tanggalEpo($po->forecast->periode, 'F Y'))).includes(q.toLowerCase())">
                             <td class="px-4 py-3 font-mono text-xs font-bold text-red-600">{{ $po->nomor_po }}</td>
                             <td class="px-4 py-3">{{ $tanggalEpo($po->forecast->periode, 'F Y') }}</td>
                             <td class="px-4 py-3 text-right font-semibold">{{ number_format($po->total_karton, 0, ',', '.') }}</td>

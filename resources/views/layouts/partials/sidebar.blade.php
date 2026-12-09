@@ -13,12 +13,18 @@
     ];
 @endphp
 
-<aside x-show="sidebarOpen" 
+<aside id="app-sidebar" x-cloak x-show="sidebarOpen"
        class="w-64 bg-[#1E293B] text-slate-300 fixed left-0 top-0 bottom-0 z-40 overflow-y-auto flex flex-col justify-between">
     
     <div>
         <!-- Logo Header WAYPOINT -->
-        <div class="p-5 border-b border-slate-700/60 flex flex-col items-center text-center">
+        <div class="relative p-5 border-b border-slate-700/60 flex flex-col items-center text-center">
+            <button type="button"
+                    @click="sidebarOpen = false"
+                    class="absolute right-3 top-3 rounded-lg p-2 text-slate-300 hover:bg-slate-700 hover:text-white lg:hidden"
+                    aria-label="Tutup menu navigasi">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
             <div class="w-10 h-10 bg-red-600 rounded-full flex items-center justify-center text-white font-black text-xl shadow-lg mb-2">
                 yfi
             </div>
@@ -86,8 +92,8 @@
                         <i class="fa-solid fa-truck-fast w-4 {{ request()->routeIs('monitoring.*') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Monitoring Pengiriman Area</span>
                     </a>
-                    <a href="#" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 text-slate-300">
-                        <i class="fa-solid fa-chart-pie w-4 text-slate-400"></i>
+                    <a href="{{ route('pelaporan.index') }}" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 {{ request()->routeIs('pelaporan.*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'text-slate-300' }}">
+                        <i class="fa-solid fa-chart-pie w-4 {{ request()->routeIs('pelaporan.*') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Laporan Penjualan Area</span>
                     </a>
                 </div>
@@ -145,11 +151,11 @@
             </div>
             @endif
 
-            @if(in_array($currentRole, ['distributor', 'logistik', 'sam', 'admin']))
+            @if($currentRole === 'distributor')
             <div>
                 <div class="text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-2 px-2">Laporan</div>
                 <a href="{{ route('pelaporan.index') }}" class="flex items-center space-x-3 px-3 py-2 rounded-lg hover:bg-slate-800 {{ request()->routeIs('pelaporan.*') ? 'bg-slate-800 text-white border-l-4 border-red-500' : '' }}">
-                    <i class="fa-solid fa-chart-column w-4"></i><span>Pelaporan & Stok (MySQL)</span>
+                    <i class="fa-solid fa-chart-column w-4"></i><span>Pelaporan & Stok</span>
                 </a>
             </div>
             @endif

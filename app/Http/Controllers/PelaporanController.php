@@ -22,7 +22,7 @@ class PelaporanController extends Controller
         $this->localOnly();
 
         return view('pages.pelaporan.index', [
-            'start' => $request->query('mulai', now()->startOfMonth()->format('Y-m-d')),
+            'start' => $request->query('mulai', now()->startOfYear()->format('Y-m-d')),
             'end' => $request->query('selesai', now()->format('Y-m-d')),
         ]);
     }

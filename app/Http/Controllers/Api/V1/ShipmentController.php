@@ -11,8 +11,8 @@ use App\Models\MilestonePengiriman;
 use App\Models\Pengguna;
 use App\Models\Pengiriman;
 use App\Models\PurchaseOrder;
-use App\Models\SellIn;
 use App\Services\EpoService;
+use App\Services\SellInInvoiceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -149,8 +149,6 @@ class ShipmentController extends Controller
             'nama_tahap' => ['required', 'in:Booking Dikonfirmasi,Muat di Pelabuhan Asal,Dalam Perjalanan,Tiba di Pelabuhan Tujuan,Barang Diantar Jalur Darat,Barang Sudah Sampai'],
             'tanggal_pembaruan' => ['required', 'date_format:Y-m-d H:i:s'],
             'keterangan' => ['nullable', 'string'],
-            'nomor_invoice' => ['required_if:nama_tahap,Muat di Pelabuhan Asal', 'nullable', 'string', 'max:60'],
-            'nomor_do' => ['required_if:nama_tahap,Muat di Pelabuhan Asal', 'nullable', 'string', 'max:60'],
         ]);
         $milestone = DB::transaction(function () use ($shipment, $values) {
             $lockedShipment = Pengiriman::query()->whereKey($shipment->id_pengiriman)->lockForUpdate()->firstOrFail();
@@ -170,20 +168,6 @@ class ShipmentController extends Controller
                 'keterangan' => $values['keterangan'] ?? null,
             ]);
 
-            if ($values['nama_tahap'] === 'Muat di Pelabuhan Asal') {
-                foreach ($lockedShipment->detailPengirimanRecords as $line) {
-                    SellIn::query()->updateOrCreate(
-                        ['id_detail_pengiriman' => $line->id_detail_pengiriman],
-                        [
-                            'nomor_invoice' => $values['nomor_invoice'],
-                            'nomor_do' => $values['nomor_do'],
-                            'jumlah' => $line->jumlah_dikirim,
-                            'tanggal' => substr($values['tanggal_pembaruan'], 0, 10),
-                        ],
-                    );
-                }
-            }
-
             if ($values['nama_tahap'] === 'Muat di Pelabuhan Asal'
                 || in_array($values['nama_tahap'], ['Dalam Perjalanan', 'Tiba di Pelabuhan Tujuan', 'Barang Diantar Jalur Darat'], true)) {
                 $lockedShipment->update(['status' => 'Dalam Perjalanan']);
@@ -196,6 +180,13 @@ class ShipmentController extends Controller
         $this->recordActivity($request->user(), 'Monitoring', 'Tambah milestone pengiriman');
 
         return response()->json(['data' => $milestone], 201);
+    }
+
+    public function storeInvoice(Request $request, Pengiriman $shipment, SellInInvoiceService $invoices): JsonResponse
+    {
+        $records = $invoices->record($shipment->getKey(), $request->validate($invoices->rules()), $request->user());
+
+        return response()->json(['data' => $records], 201);
     }
 
     public function storeReceipt(Request $request, Pengiriman $shipment): JsonResponse

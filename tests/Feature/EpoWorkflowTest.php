@@ -211,6 +211,43 @@ class EpoWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_saving_a_forecast_draft_does_not_require_confirmation(): void
+    {
+        $distributor = Distributor::factory()->create();
+        $user = $this->buatPengguna('Distributor', $distributor);
+        TahunFiskal::factory()->create();
+        $product = Produk::factory()->create();
+
+        $this->actingAs($user)->from(route('e-po.distributor.ajukan-forecast', ['periode' => '2027-02']))
+            ->post(route('e-po.distributor.submit-forecast'), [
+                'periode' => '2027-02',
+                'aksi' => 'draft',
+                'usulan' => [$product->id_produk => 1800],
+            ])->assertRedirect(route('e-po.distributor.ajukan-forecast', ['periode' => '2027-02']))
+            ->assertSessionHas('success', 'Draft forecast tersimpan.');
+
+        $forecast = Forecast::query()->where('id_distributor', $distributor->id_distributor)->firstOrFail();
+        $this->assertSame('Draft', $forecast->status);
+
+        $response = $this->actingAs($user)->from(route('e-po.distributor.ajukan-forecast', ['periode' => '2027-02']))
+            ->post(route('e-po.distributor.submit-forecast'), [
+                'periode' => '2027-02',
+                'aksi' => 'kirim',
+                'usulan' => [$product->id_produk => 1800],
+            ]);
+        $response->assertRedirect(route('e-po.distributor.ajukan-forecast', ['periode' => '2027-02']))
+            ->assertSessionHasErrors('konfirmasi');
+        $this->assertSame(
+            'Centang konfirmasi kebenaran data cabang sebelum mengajukan forecast.',
+            session('errors')->getBag('default')->first('konfirmasi')
+        );
+
+        $this->assertDatabaseHas('forecast', [
+            'id_forecast' => $forecast->id_forecast,
+            'status' => 'Draft',
+        ]);
+    }
+
     public function test_forecast_approval_has_no_unsupported_monthly_capacity_ceiling(): void
     {
         [$existingForecast, $existingDetail] = $this->buatForecast('Disetujui', 29000, 29000);
@@ -367,8 +404,51 @@ class EpoWorkflowTest extends TestCase
             'jumlah_disetujui' => 4000,
         ]);
 
-        $this->assertSame(1500, EpoService::sisaKuota($february)->get($product->id_produk));
+        $this->assertSame(3500, EpoService::sisaKuota($february)->get($product->id_produk));
         $this->assertSame(4000, EpoService::sisaKuota($march)->get($product->id_produk));
+    }
+
+    public function test_earlier_po_approval_ignores_committed_orders_for_later_forecast_periods(): void
+    {
+        $distributor = Distributor::factory()->create(['nomor_mou' => 'MOU-UJI']);
+        $fiscalYear = TahunFiskal::factory()->create();
+        $product = Produk::factory()->create();
+        $february = Forecast::factory()->create([
+            'id_distributor' => $distributor->id_distributor,
+            'id_tahun_fiskal' => $fiscalYear->id_tahun_fiskal,
+            'periode' => '2027-02-01',
+            'status' => 'Disetujui',
+        ]);
+        $februaryDetail = DetailForecast::factory()->create([
+            'id_forecast' => $february->id_forecast,
+            'id_produk' => $product->id_produk,
+            'jumlah_karton' => 4000,
+            'jumlah_disetujui' => 4000,
+        ]);
+        $march = Forecast::factory()->create([
+            'id_distributor' => $distributor->id_distributor,
+            'id_tahun_fiskal' => $fiscalYear->id_tahun_fiskal,
+            'periode' => '2027-03-01',
+            'status' => 'Disetujui',
+        ]);
+        $marchDetail = DetailForecast::factory()->create([
+            'id_forecast' => $march->id_forecast,
+            'id_produk' => $product->id_produk,
+            'jumlah_karton' => 4000,
+            'jumlah_disetujui' => 4000,
+        ]);
+        $februaryPo = $this->buatPo($february, $februaryDetail, 2000);
+        $this->buatPo($march, $marchDetail, 4000);
+        $logistik = $this->buatPengguna('Logistik Pusat');
+
+        $this->actingAs($logistik)->post(route('e-po.logistik.setujui-epo', $februaryPo), [
+            'konfirmasi' => '1',
+        ])->assertRedirect(route('e-po.logistik.verifikasi-epo', $februaryPo));
+
+        $this->assertDatabaseHas('purchase_order', [
+            'id_po' => $februaryPo->id_po,
+            'status' => 'Disetujui',
+        ]);
     }
 
     public function test_monthly_forecast_uses_completed_months_from_an_active_fiscal_year(): void
@@ -405,7 +485,7 @@ class EpoWorkflowTest extends TestCase
         $distributor = Distributor::factory()->create();
         $user = $this->buatPengguna('Distributor', $distributor);
         $product = Produk::factory()->create(['harga' => 14500]);
-        TahunFiskal::factory()->create();
+        $targetYear = TahunFiskal::factory()->create();
         TahunFiskal::factory()->create([
             'tanggal_mulai' => '2023-10-01',
             'tanggal_selesai' => '2024-09-30',
@@ -434,6 +514,53 @@ class EpoWorkflowTest extends TestCase
             ]);
         }
 
+        $forecast = Forecast::factory()->create([
+            'id_distributor' => $distributor->id_distributor,
+            'id_tahun_fiskal' => $targetYear->id_tahun_fiskal,
+            'periode' => '2027-02-01',
+            'status' => 'Disetujui',
+        ]);
+        $detailForecast = DetailForecast::factory()->create([
+            'id_forecast' => $forecast->id_forecast,
+            'id_produk' => $product->id_produk,
+            'jumlah_karton' => 4000,
+            'jumlah_disetujui' => 4000,
+        ]);
+        $this->buatPo($forecast, $detailForecast, 2000);
+
+        $completedForecast = Forecast::factory()->create([
+            'id_distributor' => $distributor->id_distributor,
+            'id_tahun_fiskal' => $targetYear->id_tahun_fiskal,
+            'periode' => '2027-03-01',
+            'status' => 'Disetujui',
+        ]);
+        $completedDetailForecast = DetailForecast::factory()->create([
+            'id_forecast' => $completedForecast->id_forecast,
+            'id_produk' => $product->id_produk,
+            'jumlah_karton' => 2000,
+            'jumlah_disetujui' => 2000,
+        ]);
+        $completedPo = $this->buatPo($completedForecast, $completedDetailForecast, 2000);
+        $completedPo->update(['status' => 'Disetujui']);
+        $shipment = Pengiriman::factory()->create([
+            'id_po' => $completedPo->id_po,
+            'status' => 'Selesai',
+        ]);
+        $shipmentDetail = DetailPengiriman::factory()->create([
+            'id_pengiriman' => $shipment->id_pengiriman,
+            'id_detail_po' => $completedPo->detailPoRecordsAsPo->first()->id_detail_po,
+            'jumlah_dikirim' => 2000,
+        ]);
+        $receipt = PenerimaanBarang::factory()->create([
+            'id_pengiriman' => $shipment->id_pengiriman,
+        ]);
+        DetailPenerimaan::factory()->create([
+            'id_penerimaan' => $receipt->id_penerimaan,
+            'id_detail_pengiriman' => $shipmentDetail->id_detail_pengiriman,
+            'jumlah_diterima' => 2000,
+            'jumlah_baik' => 2000,
+        ]);
+
         $this->actingAs($user)->get(route('e-po.distributor.ajukan-forecast', ['periode' => '2027-02']))
             ->assertOk()
             ->assertSee('Forecast Bulanan')
@@ -446,6 +573,11 @@ class EpoWorkflowTest extends TestCase
                 && $baris->first()['harga'] === 14500.0
                 && $baris->first()['prediksi'] === 734)
             ->assertViewHas('tahunHistoris', fn ($tahun) => $tahun[0]['label'] === 'FY 2025/2026');
+
+        $this->actingAs($user)->get(route('e-po.distributor.hitung-forecast'))
+            ->assertOk()
+            ->assertSee('.includes(q.toLowerCase())', false)
+            ->assertDontSee('->includes', false);
 
         $this->actingAs($user)->get(route('e-po.distributor.ajukan-forecast', ['periode' => '2027-03']))
             ->assertOk()
@@ -542,6 +674,33 @@ class EpoWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('Dalam Perjalanan')
             ->assertSee(route('monitoring.detail', $shipment->id_pengiriman));
+    }
+
+    public function test_sales_area_manager_can_view_approved_purchase_order_document_read_only(): void
+    {
+        [$forecast, $detail] = $this->buatForecast('Disetujui', 3000, 3000);
+        $po = $this->buatPo($forecast, $detail, 2000);
+        $approver = $this->buatPengguna('Logistik Pusat');
+        $po->update([
+            'status' => 'Disetujui',
+            'tanggal_disetujui' => now(),
+            'id_penyetuju' => $approver->id_pengguna,
+        ]);
+        $sam = $this->buatPengguna('SAM');
+
+        $this->actingAs($sam)->get(route('e-po.distributor.epo-selesai', $po))
+            ->assertOk()
+            ->assertSee($po->nomor_po)
+            ->assertSee('Total Volume')
+            ->assertSee('Kode verifikasi:')
+            ->assertSee(route('klaim.sam.antrean'))
+            ->assertDontSee('Batalkan Pengajuan E-PO');
+
+        $this->actingAs($sam)->delete(route('e-po.distributor.hapus-epo', $po))
+            ->assertForbidden();
+
+        $this->actingAs($sam)->get(route('e-po.distributor.epo-selesai'))
+            ->assertNotFound();
     }
 
     public function test_purchase_order_api_rejects_submission_above_remaining_product_quota(): void
@@ -840,14 +999,18 @@ class EpoWorkflowTest extends TestCase
         ]);
         $this->assertSame(0, EpoService::purchaseOrderSelesaiIds()->count());
 
-        $this->actingAs($user)->postJson($receiptUrl, [
+        $completion = [
             'tanggal_terima' => '2026-12-02 10:00:00',
             'items' => [[
                 'id_detail_pengiriman' => $shipmentDetail->id_detail_pengiriman,
                 'jumlah_diterima' => 2000,
                 'jumlah_baik' => 1950,
             ]],
-        ])->assertOk();
+        ];
+        $this->actingAs($user)->postJson($receiptUrl, $completion)
+            ->assertUnprocessable()->assertJsonValidationErrors('tanggal_terima');
+        $completion['tanggal_terima'] = '2026-12-01 10:00:00';
+        $this->postJson($receiptUrl, $completion)->assertOk();
 
         $this->assertDatabaseHas('pengiriman', [
             'id_pengiriman' => $shipment->id_pengiriman,

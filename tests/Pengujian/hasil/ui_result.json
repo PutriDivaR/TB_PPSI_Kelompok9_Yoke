@@ -1,0 +1,326 @@
+{
+ "Login|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Login_360.png"
+ },
+ "Hitung Forecast|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Hitung_Forecast_360.png"
+ },
+ "Ajukan Forecast|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Ajukan_Forecast_360.png"
+ },
+ "Input E-PO|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Input_E-PO_360.png"
+ },
+ "Dokumen PO|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Dokumen_PO_360.png"
+ },
+ "Antrean E-PO|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Antrean_E-PO_360.png"
+ },
+ "Penetapan Kuota|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Penetapan_Kuota_360.png"
+ },
+ "Verifikasi E-PO|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Verifikasi_E-PO_360.png"
+ },
+ "Monitoring|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Monitoring_360.png"
+ },
+ "Verifikasi Klaim SAM|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Verifikasi_Klaim_SAM_360.png"
+ },
+ "Pelaporan|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Pelaporan_360.png"
+ },
+ "Portal Admin|360": {
+  "status": 200,
+  "scrollW": 360,
+  "viewW": 360,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Portal_Admin_360.png"
+ },
+ "Login|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Login_768.png"
+ },
+ "Hitung Forecast|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Hitung_Forecast_768.png"
+ },
+ "Ajukan Forecast|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Ajukan_Forecast_768.png"
+ },
+ "Input E-PO|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Input_E-PO_768.png"
+ },
+ "Dokumen PO|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Dokumen_PO_768.png"
+ },
+ "Antrean E-PO|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Antrean_E-PO_768.png"
+ },
+ "Penetapan Kuota|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Penetapan_Kuota_768.png"
+ },
+ "Verifikasi E-PO|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Verifikasi_E-PO_768.png"
+ },
+ "Monitoring|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Monitoring_768.png"
+ },
+ "Verifikasi Klaim SAM|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Verifikasi_Klaim_SAM_768.png"
+ },
+ "Pelaporan|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Pelaporan_768.png"
+ },
+ "Portal Admin|768": {
+  "status": 200,
+  "scrollW": 768,
+  "viewW": 768,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Portal_Admin_768.png"
+ },
+ "Login|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Login_1366.png"
+ },
+ "Hitung Forecast|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Hitung_Forecast_1366.png"
+ },
+ "Ajukan Forecast|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Ajukan_Forecast_1366.png"
+ },
+ "Input E-PO|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Input_E-PO_1366.png"
+ },
+ "Dokumen PO|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Dokumen_PO_1366.png"
+ },
+ "Antrean E-PO|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Antrean_E-PO_1366.png"
+ },
+ "Penetapan Kuota|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Penetapan_Kuota_1366.png"
+ },
+ "Verifikasi E-PO|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Verifikasi_E-PO_1366.png"
+ },
+ "Monitoring|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Monitoring_1366.png"
+ },
+ "Verifikasi Klaim SAM|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Verifikasi_Klaim_SAM_1366.png"
+ },
+ "Pelaporan|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Pelaporan_1366.png"
+ },
+ "Portal Admin|1366": {
+  "status": 200,
+  "scrollW": 1366,
+  "viewW": 1366,
+  "overflowEls": 0,
+  "sample": [],
+  "pageOverflow": false,
+  "file": "Portal_Admin_1366.png"
+ }
+}

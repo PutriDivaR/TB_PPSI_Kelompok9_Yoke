@@ -105,16 +105,20 @@
 
             <div class="bg-slate-50 rounded-xl p-4 border border-slate-200/70">
                 <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status Terakhir</span>
+                @php
+                    $evalDetail = $shipment->evaluasi_sla ?? null;
+                    $isLateDetail = $shipment->status === 'Terlambat' || ($evalDetail['is_terlambat'] ?? false);
+                @endphp
                 <div class="mt-1">
-                    @if($shipment->status === 'Dalam Perjalanan')
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
-                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-                            Dalam Perjalanan
-                        </span>
-                    @elseif($shipment->status === 'Terlambat')
+                    @if($isLateDetail)
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-red-100 text-red-800">
                             <span class="w-2 h-2 rounded-full bg-red-600"></span>
                             Terlambat
+                        </span>
+                    @elseif($shipment->status === 'Dalam Perjalanan')
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800">
+                            <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                            Dalam Perjalanan
                         </span>
                     @elseif($shipment->status === 'Diterima Sebagian')
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800">
@@ -156,10 +160,18 @@
                 <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
                     <i class="fa-solid fa-ship"></i>
                 </div>
+                @php
+                    $milestoneBerangkat = $shipment->milestonePengirimanRecords->firstWhere('urutan', 3)
+                        ?? $shipment->milestonePengirimanRecords->firstWhere('urutan', 2);
+                @endphp
                 <div>
                     <div class="text-[10px] font-bold uppercase text-slate-400">Aktual Berangkat</div>
                     <div class="font-bold text-slate-700">
-                        {{ \Carbon\Carbon::parse($shipment->eta_awal)->subDays(7)->translatedFormat('d M Y') }} &middot; 06:15 WIB
+                        @if($milestoneBerangkat)
+                            {{ \Carbon\Carbon::parse($milestoneBerangkat->tanggal_pembaruan)->translatedFormat('d M Y') }} &middot; {{ \Carbon\Carbon::parse($milestoneBerangkat->tanggal_pembaruan)->format('H:i') }} WIB
+                        @else
+                            <span class="text-slate-500">Belum Berangkat (Menunggu muat)</span>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -183,6 +195,77 @@
             </div>
         </div>
     </div>
+
+    @if($currentRole === 'distributor' && $shipment->status === 'Selesai' && $shipment->penerimaan_lengkap && $shipment->penerimaanBarangRecord)
+        @php
+            $receipt = $shipment->penerimaanBarangRecord;
+            $receiptItems = $receipt->detailPenerimaanRecordsAsPenerimaan;
+        @endphp
+        <section class="space-y-3 rounded-xl border border-emerald-200 bg-white p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-base font-bold">Tanda Terima Barang Elektronik (Electronic GRN)</h2>
+                <span class="rounded bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">GRN-{{ $receipt->tanggal_terima->format('Y') }}-{{ str_pad($shipment->id_pengiriman, 5, '0', STR_PAD_LEFT) }}</span>
+            </div>
+            <p class="text-sm">{{ $shipment->po->forecast->distributor->nama }} · {{ $receipt->tanggal_terima->translatedFormat('d M Y H:i') }} WIB</p>
+            <p class="text-sm">PO {{ $shipment->po->nomor_po }} · Kontainer {{ $shipment->nomor_kontainer }}</p>
+            <p class="text-sm">Diterima {{ number_format($receiptItems->sum('jumlah_diterima'), 0, ',', '.') }} karton · Kondisi baik {{ number_format($receiptItems->sum('jumlah_baik'), 0, ',', '.') }} karton</p>
+        </section>
+    @endif
+
+    @if($shipment->penerimaanBarangRecord && $shipment->status === 'Selesai')
+        @php
+            $receipt = $shipment->penerimaanBarangRecord;
+            $receivedByItem = $receipt->detailPenerimaanRecordsAsPenerimaan->keyBy('id_detail_pengiriman');
+            $invoiceRows = $shipment->detailPengirimanRecords->flatMap->sellInRecords;
+        @endphp
+        <section class="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+            <h2 class="text-base font-bold">Invoice Sell-In</h2>
+            @if($invoiceRows->isNotEmpty())
+                <ul class="space-y-2 text-sm">
+                    @foreach($invoiceRows->groupBy(fn ($row) => $row->nomor_invoice.'|'.$row->tanggal->toDateString()) as $rows)
+                        @php $invoice = $rows->first(); @endphp
+                        <li>{{ $invoice->nomor_invoice ?? 'Nomor invoice belum tercatat' }} · DO {{ $invoice->nomor_do ?? '—' }} · {{ $invoice->tanggal->translatedFormat('d M Y') }} · {{ number_format($rows->sum('jumlah'), 0, ',', '.') }} karton</li>
+                    @endforeach
+                </ul>
+            @elseif($currentRole === 'logistik')
+                <p class="text-sm text-slate-600">Isi sesuai invoice yang sudah diterbitkan. Masukkan 0 untuk produk yang tidak ditagihkan.</p>
+                <form method="POST" action="{{ route('monitoring.invoice.store', $shipment) }}" class="space-y-4">
+                    @csrf
+                    @if($errors->any())
+                        <ul class="space-y-1 text-sm text-red-700">
+                            @foreach($errors->all() as $error)
+                                <li>{{ $error }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <label class="text-sm">Nomor invoice
+                            <input name="nomor_invoice" value="{{ old('nomor_invoice') }}" maxlength="60" required class="mt-1 w-full rounded-lg border-slate-300">
+                        </label>
+                        <label class="text-sm">Nomor DO
+                            <input name="nomor_do" value="{{ old('nomor_do') }}" maxlength="60" required class="mt-1 w-full rounded-lg border-slate-300">
+                        </label>
+                        <label class="text-sm">Tanggal invoice
+                            <input name="tanggal_invoice" type="date" value="{{ old('tanggal_invoice') }}" min="{{ $receipt->tanggal_terima->toDateString() }}" max="{{ now()->toDateString() }}" required class="mt-1 w-full rounded-lg border-slate-300">
+                        </label>
+                    </div>
+                    @foreach($shipment->detailPengirimanRecords as $item)
+                        @php $received = $receivedByItem->get($item->getKey()); @endphp
+                        @if($received && $received->jumlah_diterima > 0)
+                            <input type="hidden" name="items[{{ $loop->index }}][id_detail_pengiriman]" value="{{ $item->getKey() }}">
+                            <label class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                <span>{{ $item->detailPo?->produk?->nama_produk }} · {{ $received->jumlah_diterima }} karton diterima</span>
+                                <input aria-label="Jumlah ditagih untuk {{ $item->detailPo?->produk?->nama_produk }}" name="items[{{ $loop->index }}][jumlah_ditagih]" type="number" min="0" max="{{ $received->jumlah_diterima }}" value="{{ old('items.'.$loop->index.'.jumlah_ditagih') }}" placeholder="Karton ditagih" required class="w-40 rounded-lg border-slate-300">
+                            </label>
+                        @endif
+                    @endforeach
+                    <button type="submit" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700">Simpan Invoice Sell-In</button>
+                </form>
+            @else
+                <p class="text-sm text-slate-600">Invoice belum dicatat.</p>
+            @endif
+        </section>
+    @endif
 
     <!-- DAFTAR BARANG DALAM KONTAINER (TABLE) -->
     <div class="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
@@ -272,13 +355,29 @@
 
             <div class="relative space-y-6 before:absolute before:left-3.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
                 @forelse($shipment->milestonePengirimanRecords as $milestone)
+                @php
+                    $slaDetail = $shipment->evaluasi_sla['milestone_sla'][(int) $milestone->urutan] ?? null;
+                @endphp
                 <div class="relative flex items-start gap-4 group">
-                    <span class="relative z-10 w-7 h-7 rounded-full bg-red-600 border-2 border-white shadow-sm flex items-center justify-center text-white text-xs font-black shrink-0">
+                    <span class="relative z-10 w-7 h-7 rounded-full {{ ($slaDetail['lewat_hari'] ?? 0) > 0 ? 'bg-amber-500' : 'bg-red-600' }} border-2 border-white shadow-sm flex items-center justify-center text-white text-xs font-black shrink-0">
                         {{ $milestone->urutan }}
                     </span>
                     <div class="min-w-0 flex-1 pt-0.5">
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                            <span class="text-sm font-black text-slate-900 tracking-tight">{{ $milestone->nama_tahap }}</span>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-sm font-black text-slate-900 tracking-tight">{{ $milestone->nama_tahap }}</span>
+                                @if($slaDetail && $slaDetail['durasi_hari'] !== null)
+                                    @if($slaDetail['lewat_hari'] > 0)
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                                            {{ $slaDetail['durasi_hari'] }} hr (Lewat SLA +{{ $slaDetail['lewat_hari'] }} hr)
+                                        </span>
+                                    @else
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            {{ $slaDetail['durasi_hari'] }}/{{ $slaDetail['sla_hari'] }} hr &middot; Tepat SLA
+                                        </span>
+                                    @endif
+                                @endif
+                            </div>
                             <span class="text-[11px] font-semibold text-slate-500 shrink-0">
                                 {{ \Carbon\Carbon::parse($milestone->tanggal_pembaruan)->translatedFormat('d M Y') }} &middot; {{ \Carbon\Carbon::parse($milestone->tanggal_pembaruan)->format('H:i') }} WIB
                             </span>
@@ -326,7 +425,12 @@
                         </p>
                         <div class="text-[10px] text-slate-400 mt-1 flex items-center gap-1">
                             <i class="fa-solid fa-user-check text-[9px]"></i>
-                            <span>Diperbarui oleh: <strong>Budi Santoso (Logistik Pusat)</strong></span>
+                            <span>
+                                Diperbarui oleh:
+                                <strong>
+                                    {{ (int) $log->urutan === 7 ? ($shipment->po?->forecast?->distributor?->nama ?? 'Distributor') . ' (Distributor)' : 'Tim Logistik Pusat' }}
+                                </strong>
+                            </span>
                         </div>
                     </div>
                 </div>

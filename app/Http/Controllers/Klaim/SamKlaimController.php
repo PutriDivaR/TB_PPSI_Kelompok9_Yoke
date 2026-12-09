@@ -8,15 +8,13 @@ use App\Models\DetailKlaim;
 use App\Models\Klaim;
 use App\Models\Pengguna;
 use App\Services\KlaimService;
-use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-class SamKlaimController extends Controller implements HasMiddleware
+class SamKlaimController extends Controller
 {
     /** Klaim yang menunggu lebih dari batas ini diberi penanda di antrean. */
     private const BATAS_HARI_MENUNGGU = 3;
@@ -32,15 +30,6 @@ class SamKlaimController extends Controller implements HasMiddleware
     ];
 
     public function __construct(private KlaimService $klaimService) {}
-
-    public static function middleware(): array
-    {
-        return [function (Request $request, Closure $next) {
-            abort_unless(app()->environment(['local', 'testing']), 403, 'Modul Klaim belum memakai autentikasi produksi.');
-
-            return $next($request);
-        }];
-    }
 
     public function antrean(): View
     {
@@ -90,6 +79,9 @@ class SamKlaimController extends Controller implements HasMiddleware
             return redirect()->route('klaim.sam.antrean')->with('error', KlaimService::kodeKlaim($klaim).' tidak sedang menunggu verifikasi SAM.');
         }
         $klaim->load(self::RELASI_KLAIM);
+        if (! $this->identitas($klaim)['data_lengkap']) {
+            return redirect()->route('klaim.sam.antrean')->with('error', 'Data penerimaan klaim tidak lengkap. Hubungi Admin sebelum melanjutkan.');
+        }
 
         return view('pages.klaim.sam.verifikasi', [
             'klaim' => $this->identitas($klaim) + [
@@ -146,6 +138,9 @@ class SamKlaimController extends Controller implements HasMiddleware
             return redirect()->route('klaim.sam.antrean')->with('error', KlaimService::kodeKlaim($klaim).' tidak sedang menunggu pengesahan.');
         }
         $klaim->load(self::RELASI_KLAIM);
+        if (! $this->identitas($klaim)['data_lengkap']) {
+            return redirect()->route('klaim.sam.antrean')->with('error', 'Data penerimaan klaim tidak lengkap. Hubungi Admin sebelum melanjutkan.');
+        }
         if ($klaim->detailKlaimRecords->contains('status_verifikasi', KlaimService::VERIFIKASI_MENUNGGU)) {
             return redirect()->route('klaim.sam.verifikasi', $klaim)->with('error', 'Selesaikan penghitungan bersama semua baris terlebih dahulu.');
         }
@@ -199,6 +194,9 @@ class SamKlaimController extends Controller implements HasMiddleware
             return redirect()->route('klaim.sam.antrean')->with('error', KlaimService::kodeKlaim($klaim).' tidak sedang menunggu pemusnahan.');
         }
         $klaim->load(self::RELASI_KLAIM);
+        if (! $this->identitas($klaim)['data_lengkap']) {
+            return redirect()->route('klaim.sam.antrean')->with('error', 'Data penerimaan klaim tidak lengkap. Hubungi Admin sebelum melanjutkan.');
+        }
 
         return view('pages.klaim.sam.pemusnahan', [
             'klaim' => $this->identitas($klaim) + [
@@ -236,14 +234,17 @@ class SamKlaimController extends Controller implements HasMiddleware
     /** @return array<string, mixed> */
     private function identitas(Klaim $klaim): array
     {
-        $distributor = $klaim->penerimaan->pengiriman->po->forecast->distributor;
+        $penerimaan = $klaim->penerimaan;
+        $pengiriman = $penerimaan?->pengiriman;
+        $distributor = $pengiriman?->po?->forecast?->distributor;
 
         return [
             'id' => $klaim->id_klaim,
             'kode' => KlaimService::kodeKlaim($klaim),
-            'distributor' => $distributor->nama,
-            'kota' => $distributor->wilayah?->nama_wilayah,
-            'nomor_kontainer' => $klaim->penerimaan->pengiriman->nomor_kontainer,
+            'distributor' => $distributor?->nama ?? 'Data penerimaan tidak lengkap',
+            'kota' => $distributor?->wilayah?->nama_wilayah,
+            'nomor_kontainer' => $pengiriman?->nomor_kontainer ?? '-',
+            'data_lengkap' => $distributor !== null,
         ];
     }
 
