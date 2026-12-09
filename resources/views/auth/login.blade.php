@@ -119,17 +119,8 @@
                     </div>
                 </div>
 
-                {{-- Remember Me & Lupa Password --}}
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center">
-                        <input type="checkbox"
-                               name="remember"
-                               id="remember"
-                               class="w-4 h-4 rounded border-slate-300 text-red-600 focus:ring-red-500">
-                        <label for="remember" class="ml-2 text-xs text-slate-600 font-medium">
-                            Ingat saya di perangkat ini
-                        </label>
-                    </div>
+                {{-- Lupa Password --}}
+                <div class="flex items-center justify-end">
                     <a href="{{ route('password.request') }}"
                        class="text-xs font-semibold text-red-600 hover:text-red-700 hover:underline transition">
                         Lupa Password?

@@ -1,6 +1,7 @@
-@extends('layouts.admin')
+@extends('layouts.app')
 
 @section('title', 'Periode Tahun Fiskal')
+@section('module_title', 'Portal Admin')
 
 @section('content')
 <div x-data="{
@@ -46,6 +47,7 @@
         this.showTargetModal = true;
     }
 }" class="space-y-6">
+    @include('layouts.partials.flash')
 
     {{-- Page Header --}}
     <div class="flex flex-wrap items-center justify-between gap-4">
