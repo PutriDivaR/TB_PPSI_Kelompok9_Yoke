@@ -54,7 +54,7 @@ class LoginController extends Controller
                 ->withErrors(['email' => 'Akun Anda telah dinonaktifkan. Hubungi administrator.']);
         }
 
-        Auth::login($pengguna, $request->boolean('remember'));
+        Auth::login($pengguna);
         $request->session()->regenerate();
 
         // Catat log aktivitas login

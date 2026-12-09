@@ -94,7 +94,8 @@ class WebAuthenticationTest extends TestCase
         $this->get(route('login'))
             ->assertOk()
             ->assertSee('Lupa Password?')
-            ->assertSee(route('password.request'));
+            ->assertSee(route('password.request'))
+            ->assertDontSee('Ingat saya di perangkat ini');
     }
 
     public function test_forgot_password_warns_honestly_when_mail_delivery_is_not_configured(): void

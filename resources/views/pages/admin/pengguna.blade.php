@@ -1,6 +1,7 @@
-@extends('layouts.admin')
+@extends('layouts.app')
 
 @section('title', 'Pengguna & Hak Akses')
+@section('module_title', 'Portal Admin')
 
 @section('content')
 <div x-data="{
@@ -9,6 +10,7 @@
     selectedRoleFilter: 'Semua',
     selectedRole: @js(old('peran', 'Distributor'))
 }" class="space-y-6">
+    @include('layouts.partials.flash')
 
     {{-- Page Header --}}
     <div class="flex items-center justify-between">

@@ -1,6 +1,7 @@
-@extends('layouts.admin')
+@extends('layouts.app')
 
 @section('title', 'Data Distributor')
+@section('module_title', 'Portal Admin')
 
 @section('content')
 <div x-data="{
@@ -25,6 +26,7 @@
         this.showEditModal = true;
     }
 }" class="space-y-6">
+    @include('layouts.partials.flash')
 
     {{-- Page Header --}}
     <div class="flex items-center justify-between">

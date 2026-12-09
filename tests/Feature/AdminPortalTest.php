@@ -717,6 +717,40 @@ class AdminPortalTest extends TestCase
         ])->assertCreated();
     }
 
+    public function test_all_admin_pages_render_with_shared_app_layout_and_admin_sidebar_menu(): void
+    {
+        $admin = $this->buatPengguna('Admin');
+        $samUser = $this->buatPengguna('SAM');
+
+        $pages = [
+            route('admin.ringkasan'),
+            route('admin.pengguna'),
+            route('admin.pengguna.edit', $samUser),
+            route('admin.distributor'),
+            route('admin.produk'),
+            route('admin.tahun-fiskal'),
+            route('admin.log-aktivitas'),
+        ];
+
+        $this->actingAs($admin);
+
+        foreach ($pages as $url) {
+            $response = $this->get($url);
+
+            $response->assertOk()
+                ->assertSee('Portal Admin', false)
+                ->assertSee('Pengguna & Hak Akses', false)
+                ->assertSee('Data Distributor', false)
+                ->assertSee('Data Produk (SKU)', false)
+                ->assertSee('Periode Tahun Fiskal', false)
+                ->assertSee('Log Aktivitas', false)
+                ->assertSee('Pelaporan & Stok (MySQL)', false)
+                ->assertDontSee('Operasional Distributor')
+                ->assertDontSee('Operasional Logistik')
+                ->assertDontSee('Hitung Bersama & Stock Take', false);
+        }
+    }
+
     /**
      * @param  array<string, mixed>  $attributes
      */
