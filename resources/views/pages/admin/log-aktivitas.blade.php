@@ -1,7 +1,6 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
 @section('title', 'Log Aktivitas (Audit Trail)')
-@section('module_title', 'Portal Admin')
 
 @section('content')
 <div class="space-y-6"
@@ -9,7 +8,6 @@
          searchQuery: '',
          selectedActionFilter: 'Semua',
      }">
-    @include('layouts.partials.flash')
 
     {{-- Page Header --}}
     <div class="flex items-center justify-between">

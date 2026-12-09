@@ -1,11 +1,9 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
 @section('title', 'Ringkasan Portal Admin')
-@section('module_title', 'Portal Admin')
 
 @section('content')
 <div class="space-y-6">
-    @include('layouts.partials.flash')
 
     {{-- Page Header --}}
     <div>

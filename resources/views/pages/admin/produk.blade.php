@@ -1,13 +1,11 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
 @section('title', 'Data Produk (SKU)')
-@section('module_title', 'Portal Admin')
 
 @section('content')
 <div x-data="{
     showForm: new URLSearchParams(window.location.search).get('openForm') === '1' || @json($errors->has('kode_sku') || $errors->has('nama_produk') || $errors->has('harga') || $errors->has('kategori') || $errors->has('gambar_produk'))
 }" class="space-y-6">
-    @include('layouts.partials.flash')
 
     {{-- Page Header --}}
     <div class="flex items-center justify-between">

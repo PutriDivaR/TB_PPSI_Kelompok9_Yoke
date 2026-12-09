@@ -105,8 +105,8 @@
             <!-- Ringkasan -->
             <div>
                 <a href="{{ route('admin.ringkasan') }}" 
-                   class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.ringkasan', 'admin.index') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
-                    <i class="fa-solid fa-table-cells-large w-4 {{ request()->routeIs('admin.ringkasan', 'admin.index') ? 'text-red-500' : 'text-slate-400' }}"></i>
+                   class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.ringkasan') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
+                    <i class="fa-solid fa-table-cells-large w-4 {{ request()->routeIs('admin.ringkasan') ? 'text-red-500' : 'text-slate-400' }}"></i>
                     <span>Ringkasan</span>
                 </a>
             </div>
@@ -116,23 +116,23 @@
                 <div class="text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-2 px-2">MASTER DATA</div>
                 <div class="space-y-1">
                     <a href="{{ route('admin.pengguna') }}" 
-                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.pengguna*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
-                        <i class="fa-solid fa-users w-4 {{ request()->routeIs('admin.pengguna*') ? 'text-red-500' : 'text-slate-400' }}"></i>
+                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.pengguna') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
+                        <i class="fa-solid fa-users w-4 {{ request()->routeIs('admin.pengguna') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Pengguna & Hak Akses</span>
                     </a>
                     <a href="{{ route('admin.distributor') }}" 
-                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.distributor*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
-                        <i class="fa-solid fa-store w-4 {{ request()->routeIs('admin.distributor*') ? 'text-red-500' : 'text-slate-400' }}"></i>
+                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.distributor') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
+                        <i class="fa-solid fa-store w-4 {{ request()->routeIs('admin.distributor') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Data Distributor</span>
                     </a>
                     <a href="{{ route('admin.produk') }}" 
-                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.produk*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
-                        <i class="fa-solid fa-cube w-4 {{ request()->routeIs('admin.produk*') ? 'text-red-500' : 'text-slate-400' }}"></i>
+                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.produk') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
+                        <i class="fa-solid fa-cube w-4 {{ request()->routeIs('admin.produk') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Data Produk (SKU)</span>
                     </a>
                     <a href="{{ route('admin.tahun-fiskal') }}" 
-                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.tahun-fiskal*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
-                        <i class="fa-solid fa-calendar-days w-4 {{ request()->routeIs('admin.tahun-fiskal*') ? 'text-red-500' : 'text-slate-400' }}"></i>
+                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.tahun-fiskal') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
+                        <i class="fa-solid fa-calendar-days w-4 {{ request()->routeIs('admin.tahun-fiskal') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Periode Tahun Fiskal</span>
                     </a>
                 </div>
@@ -143,8 +143,8 @@
                 <div class="text-[10px] font-bold uppercase text-slate-400 tracking-wider mb-2 px-2">PENGAWASAN</div>
                 <div class="space-y-1">
                     <a href="{{ route('admin.log-aktivitas') }}" 
-                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.log-aktivitas*') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
-                        <i class="fa-solid fa-file-lines w-4 {{ request()->routeIs('admin.log-aktivitas*') ? 'text-red-500' : 'text-slate-400' }}"></i>
+                       class="flex items-center space-x-3 px-3 py-2 rounded-lg transition {{ request()->routeIs('admin.log-aktivitas') ? 'bg-slate-800 text-white font-semibold border-l-4 border-red-500' : 'hover:bg-slate-800 text-slate-300' }}">
+                        <i class="fa-solid fa-file-lines w-4 {{ request()->routeIs('admin.log-aktivitas') ? 'text-red-500' : 'text-slate-400' }}"></i>
                         <span>Log Aktivitas</span>
                     </a>
                 </div>
