@@ -1,6 +1,7 @@
-@extends('layouts.admin')
+@extends('layouts.app')
 
 @section('title', 'Edit Pengguna')
+@section('module_title', 'Portal Admin')
 
 @section('content')
 @php
@@ -11,6 +12,8 @@
 @endphp
 
 <div class="mx-auto max-w-3xl space-y-6" x-data="{ mode: @js($selectedMode) }">
+    @include('layouts.partials.flash')
+
     <div>
         <div class="text-[11px] font-bold text-slate-400 uppercase tracking-widest">KELOLA PENGGUNA</div>
         <h1 class="mt-1 text-3xl font-extrabold tracking-tight text-slate-900">Edit Pengguna</h1>
