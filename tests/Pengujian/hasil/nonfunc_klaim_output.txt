@@ -1,0 +1,21 @@
+    Distributor /klaim/distributor/beranda (235, 234, 260, 265)
+    Distributor /klaim/distributor/ajukan (222, 222, 236, 244)
+    Distributor /klaim/distributor/detail/1 (228, 226, 254, 285)
+    SAM /klaim/sam/antrean (220, 215, 240, 272)
+    SAM /klaim/sam/verifikasi/2 (219, 219, 237, 249)
+    Logistik /klaim/logistik/proses (212, 212, 226, 240)
+    Dokumen /klaim/bak/1 (229, 230, 244, 250)
+    Dokumen /klaim/write-off/1 (225, 225, 237, 250)
+P-K01 LULUS | Rata-rata tertinggi 235 ms, p95 tertinggi 260 ms dari 8 halaman Klaim x 30 pengulangan.
+P-K02 LULUS | Pengajuan klaim + 1 foto 1.00 MB (10 kali): rata-rata 270 ms, median 263 ms, p95 376 ms, maks 376 ms.
+P-K03 LULUS | Penolakan pengajuan ganda (30 kali): rata-rata 448 ms, median 445 ms, p95 491 ms, maks 517 ms; pesan penolakan tampil=True.
+S-K01 LULUS | 10 dari 10 URL Klaim tanpa login dialihkan (302) ke /login.
+S-K02 LULUS | 12 pengecekan halaman (4 peran x 3 area): 0 menyimpang; peran sendiri 200, lainnya 403 (Admin 403 di ketiga area). 4 aksi POST lintas peran ditolak [403, 403, 403, 403]; status klaim tidak berubah.
+S-K03 LULUS | Distributor-2 mengganti ID di URL: 15 URL detail/dokumen/tanda tangan/foto milik Distributor-1 semuanya 404; klaim atas kontainer Distributor-1 ditolak 403.
+S-K04 LULUS | Akun peran Distributor tanpa perusahaan (id_distributor kosong, dibuat langsung di database) membuka Stock Take Form, Write-off, dan foto KLM-00001: HTTP [404, 404, 404].
+S-K05 LULUS | Ditolak & klaim tidak tersimpan: skrip PHP berekstensi .jpg (0.00 MB); SVG berisi <script> (0.00 MB); gambar PNG 5,1 MB (5.12 MB). PNG 4,76 MB diterima=True; berkas disimpan di disk privat (klaim/bukti/...), akses langsung /storage/... -> 403.
+S-K06 LULUS | Catatan pengembalian <script>alert("xss")</script> dan nama penandatangan STF <img src=x onerror=alert(1)>: skrip mentah muncul 0 kali di halaman Ajukan Klaim, Stock Take Form, dan Proses Logistik; tampil sebagai teks ter-escape 2 kali.
+S-K07 LULUS | Formulir Ajukan Klaim tanpa _token ditolak HTTP 419 (Page Expired); klaim tidak tersimpan.
+S-K08 LULUS | Field siluman (penanggung_jawab=Distributor, status=Selesai, id_distributor=2) diabaikan: tersimpan ['Menunggu Verifikasi SAM', '-', 'Perusahaan']. Membuka pengesahan/pemusnahan atau mengembalikan KLM-00001 yang sudah Selesai ditolak; status tetap Selesai.
+S-K09 LULUS | Log aktivitas modul Klaim memuat 28 entri, semuanya tercatat dengan pelaku; jenis aksi: Ajukan, Ajukan ulang, Catat pemusnahan, Jadwalkan kunjungan, Kembalikan, Sahkan, Selesaikan, Verifikasi fisik.
+12/12 lulus

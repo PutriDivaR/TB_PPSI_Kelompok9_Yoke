@@ -251,6 +251,14 @@ class KlaimAlurTest extends TestCase
         $this->actingAs($penggunaLain)->post(route('klaim.distributor.simpan'), $this->formKlaim([
             ['id_detail_penerimaan' => $this->barisRusak->id_detail_penerimaan, 'jenis_kerusakan' => 'Penyok', 'jumlah' => 5],
         ]))->assertForbidden();
+
+        // Akun berperan Distributor yang tidak terhubung ke perusahaan tidak boleh membuka dokumen siapa pun.
+        $tanpaPerusahaan = Pengguna::factory()->create(['id_peran' => $penggunaLain->id_peran, 'id_distributor' => null]);
+        foreach (['klaim.bak', 'klaim.good-return', 'klaim.write-off', 'klaim.tanda-tangan'] as $route) {
+            $this->actingAs($tanpaPerusahaan)->get(route($route, $klaim))->assertNotFound();
+        }
+        $this->actingAs($tanpaPerusahaan)->get(route('klaim.foto', $foto))->assertNotFound();
+        $this->actingAs($this->penggunaSam)->get(route('klaim.bak', $klaim))->assertOk();
     }
 
     public function test_stock_take_form_needs_counting_and_both_valid_signatures(): void

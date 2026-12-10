@@ -1,0 +1,82 @@
+{
+ "TC-KLM-01": {
+  "lulus": true,
+  "aktual": "Halaman Ajukan Klaim menampilkan 3 kedatangan milik distributor (UJIK 0000001/2/3); UJIK 0000003 ditandai \"(lewat batas ...)\"."
+ },
+ "TC-KLM-02": {
+  "lulus": true,
+  "aktual": "Pesan \"Hasil sortir KLM-00001 terkirim dan menunggu penghitungan bersama Sales Area Manager.\"; status Menunggu Verifikasi SAM; penanggung jawab [['Perusahaan']]; foto bukti tersimpan 1 berkas."
+ },
+ "TC-KLM-03": {
+  "lulus": true,
+  "aktual": "Klaim 31 karton untuk SKU-A yang rusak 30 karton ditolak: \"Klaim ... (31 karton) melebihi barang kurang atau rusak pada penerimaan (30 karton).\"; klaim tidak tersimpan."
+ },
+ "TC-KLM-04": {
+  "lulus": true,
+  "aktual": "Jenis \"Kedaluwarsa\" (retur expired toko) ditolak validasi jenis kerusakan; klaim tidak tersimpan; kembali ke form Ajukan Klaim."
+ },
+ "TC-KLM-05": {
+  "lulus": true,
+  "aktual": "Baris produk dari kontainer lain (UJIK 0000001) pada klaim UJIK 0000002 ditolak: \"Produk harus berasal dari kedatangan yang dipilih.\""
+ },
+ "TC-KLM-06": {
+  "lulus": true,
+  "aktual": "Kedatangan UJIK 0000003 (tiba 12 hari kerja lalu) ditolak: \"Batas sortir dan pengajuan klaim (7 hari kerja sejak barang diterima) sudah lewat.\""
+ },
+ "TC-KLM-07": {
+  "lulus": true,
+  "aktual": "KLM-00002 (Bocor 10 karton) tersimpan; pengajuan kedua untuk UJIK 0000002 ditolak: \"Kedatangan ini sudah memiliki klaim yang sedang diproses.\"; jumlah klaim kontainer tetap 1."
+ },
+ "TC-KLM-08": {
+  "lulus": true,
+  "aktual": "Antrean SAM memuat KLM-00001 dan KLM-00002. Jadwal 2026-12-09 ditolak \"Jadwal kunjungan tidak boleh sebelum hari ini.\"; jadwal 2026-12-10 tersimpan \"Jadwal kunjungan KLM-00001 disimpan.\""
+ },
+ "TC-KLM-09": {
+  "lulus": true,
+  "aktual": "Pengembalian tanpa catatan ditolak \"Tuliskan catatan perbaikan untuk distributor.\"; dengan catatan: \"KLM-00002 dikembalikan ke distributor untuk diperbaiki.\", status Dikembalikan."
+ },
+ "TC-KLM-10": {
+  "lulus": true,
+  "aktual": "Distributor melihat UJIK 0000002 \"(perlu diperbaiki)\" beserta catatan SAM; pengajuan ulang Bocor 8 karton memakai klaim yang sama (KLM-00002), status kembali Menunggu Verifikasi SAM."
+ },
+ "TC-KLM-11": {
+  "lulus": true,
+  "aktual": "Jumlah terverifikasi 25 (> klaim 20) ditolak \"Jumlah terverifikasi harus antara 0 dan 20 karton.\"; hasil Penyok 40 disetujui + foto lokasi, Kurang 20 -> 15; diarahkan ke halaman Stock Take Form."
+ },
+ "TC-KLM-12": {
+  "lulus": true,
+  "aktual": "Tanpa tanda tangan distributor ditolak; tanda tangan bukan gambar ditolak \"Gambar tanda tangan tidak valid.\"; dengan dua tanda tangan: \"STF-00001 ditandatangani. Lanjutkan dengan dokumentasi pemusnahan barang.\", status Menunggu Pemusnahan."
+ },
+ "TC-KLM-13": {
+  "lulus": true,
+  "aktual": "Logistik mencoba menyelesaikan KLM-00001 sebelum pemusnahan: ditolak, status tetap Menunggu Pemusnahan dan bentuk penyelesaian kosong."
+ },
+ "TC-KLM-14": {
+  "lulus": true,
+  "aktual": "Pemusnahan tanpa foto ditolak \"Unggah minimal satu foto pemusnahan.\"; dengan foto: \"Pemusnahan KLM-00001 tercatat. Klaim diteruskan ke Tim Logistik Pusat.\", status Diteruskan ke Logistik."
+ },
+ "TC-KLM-15": {
+  "lulus": true,
+  "aktual": "Halaman Proses Klaim Logistik memuat KLM-00001 senilai Rp 4.750.000 (40 x Rp85.000 + 15 x Rp90.000). Pengembalian tanpa catatan ditolak; dengan catatan: status Menunggu Verifikasi SAM, STF-00001 Dibatalkan."
+ },
+ "TC-KLM-16": {
+  "lulus": true,
+  "aktual": "SAM menghitung ulang dan mengesahkan: \"STF-00001 disahkan ulang dan diteruskan ke Tim Logistik Pusat.\"; tanpa pemusnahan ulang; tetap 1 Stock Take Form berstatus Disahkan."
+ },
+ "TC-KLM-17": {
+  "lulus": true,
+  "aktual": "Bentuk \"Ganti Rugi\" ditolak (status tetap). \"Potongan Piutang\": \"KLM-00001 ditandai selesai.\", status Selesai, tanggal penyelesaian tercatat."
+ },
+ "TC-KLM-18": {
+  "lulus": true,
+  "aktual": "Detail KLM-00001 di distributor memuat STF-00001, Potongan Piutang, Rp 4.750.000; Stock Take Form, Good Return Advance, dan Stock Disposal Write-off terbuka (HTTP 200/200/200)."
+ },
+ "TC-KLM-19": {
+  "lulus": true,
+  "aktual": "Distributor lain: detail, 3 dokumen, tanda tangan, dan foto KLM-00001 -> HTTP [404, 404, 404, 404, 404, 404]; klaim atas kontainer milik distributor lain -> HTTP 403. Pemilik membuka foto -> HTTP 200."
+ },
+ "TC-KLM-20": {
+  "lulus": true,
+  "aktual": "Akses lintas peran {'Distributor -> antrean SAM': 403, 'Distributor -> proses Logistik': 403, 'SAM -> ajukan klaim': 403, 'Logistik -> antrean SAM': 403}; pengunjung tanpa login dialihkan ke /login; 12 aktivitas Klaim tercatat di log_aktivitas."
+ }
+}

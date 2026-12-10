@@ -101,8 +101,9 @@ class KlaimDokumenController extends Controller
     private function pastikanBolehMembuka(Request $request, Klaim $klaim): void
     {
         $pengguna = $request->user();
-        if ($pengguna instanceof Pengguna && $pengguna->id_distributor) {
-            abort_unless(Klaim::query()->whereKey($klaim->id_klaim)->milikDistributor((int) $pengguna->id_distributor)->exists(), 404);
+        // Dibatasi menurut peran, bukan id_distributor: akun Distributor tanpa perusahaan tidak boleh dianggap peran internal.
+        if ($pengguna instanceof Pengguna && ($pengguna->id_distributor || $pengguna->peran?->nama_peran === 'Distributor')) {
+            abort_unless($pengguna->id_distributor && Klaim::query()->whereKey($klaim->id_klaim)->milikDistributor((int) $pengguna->id_distributor)->exists(), 404);
         }
     }
 
