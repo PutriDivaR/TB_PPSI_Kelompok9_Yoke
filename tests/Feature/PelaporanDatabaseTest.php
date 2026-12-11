@@ -519,12 +519,17 @@ class PelaporanDatabaseTest extends TestCase
         }
     }
 
-    public function test_production_environment_cannot_use_simulated_write_access(): void
+    public function test_reporting_page_opens_in_production_for_distributor_and_sam_only(): void
     {
-        $company = Distributor::factory()->create();
-        $user = $this->penggunaDistributor($company);
         $this->app->instance('env', 'production');
-        $this->actingAs($user)->get('/pelaporan')->assertForbidden();
+        $company = Distributor::factory()->create();
+        $this->actingAs($this->penggunaDistributor($company))->get('/pelaporan')->assertOk();
+        $sam = Pengguna::factory()->create(['id_peran' => Peran::firstOrCreate(['nama_peran' => 'SAM'])->getKey()]);
+        $this->actingAs($sam)->get('/pelaporan')->assertOk();
+        $admin = Pengguna::factory()->create(['id_peran' => Peran::firstOrCreate(['nama_peran' => 'Admin'])->getKey()]);
+        $this->actingAs($admin)->get('/pelaporan')->assertForbidden();
+        // Endpoint diagnostik basis data tetap khusus lingkungan lokal.
+        $this->actingAs($admin)->getJson('/integrasi-database/status')->assertForbidden();
     }
 
     public function test_report_uses_received_good_stock_and_latest_snapshot(): void
